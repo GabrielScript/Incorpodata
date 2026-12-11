@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import type { Fluxo, LotFicha, PremissasFicha, Residual, Restricao } from '../api/types'
+import type { Fluxo, LotFicha, PremissasFicha, ProprietarioDireto, Residual, Restricao } from '../api/types'
 import { addLandbank, landbankDoLote, lotPdfUrl, removeLandbankLote } from '../api/client'
+import { CARTORIOS_JP, ONR_CERTIDAO_URL, textoPedidoCertidao } from '../certidao'
 import { GLOSSARY } from '../glossary'
 
 const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
@@ -153,6 +154,8 @@ function Resumo({
           📍 Ver na rua (Street View)
         </a>
       )}
+
+      {lot.proprietario_direto && <DonoDireto d={lot.proprietario_direto} residual={residual} />}
 
       {lot.geometria_suspeita && (
         <div className="aviso-suspeita" role="alert">
@@ -356,6 +359,16 @@ function Completo({ lot }: { lot: LotFicha }) {
         <Row k="Quadra / Lote" val={`${lot.quadra ?? '—'} / ${lot.lote ?? '—'}`} />
       </Section>
 
+      {lot.proprietario_direto && (
+        <Section title="Proprietário direto (verificado)">
+          <DonoDireto d={lot.proprietario_direto} residual={lot.residual} />
+        </Section>
+      )}
+
+      <Section title="Dossiê para a certidão (quem é o dono)">
+        <Dossie lot={lot} />
+      </Section>
+
       <Section title="Zoneamento (LUOS 166/2024)">
         <Row term="Zona" k="Zona" val={v?.sigla ? `${v.sigla}${v.nome_zona ? ` · ${v.nome_zona}` : ''}` : '—'} />
         <Row term="Altura" k="Altura" val={lot.restricao.altura_label} />
@@ -485,6 +498,123 @@ function Completo({ lot }: { lot: LotFicha }) {
           <div className="fnote">{lot.fluxo.premissas}</div>
         </Section>
       )}
+    </div>
+  )
+}
+
+const RELACAO: Record<ProprietarioDireto['relacao'], string> = {
+  proprietario: 'proprietário',
+  coproprietario: 'coproprietário',
+  herdeiro: 'herdeiro',
+  procurador: 'procurador do proprietário',
+}
+
+/** 83998760000 → (83) 99876-0000; anything else is shown as typed. */
+function foneBR(digitos: string): string {
+  const m = /^(\d{2})(\d{4,5})(\d{4})$/.exec(digitos)
+  return m ? `(${m[1]}) ${m[2]}-${m[3]}` : digitos
+}
+
+/** Verified owner offer: contact the owner consented to share, asking price vs residual. */
+function DonoDireto({ d, residual }: { d: ProprietarioDireto; residual?: Residual | null }) {
+  const desde = new Date(d.desde).toLocaleDateString('pt-BR')
+  const tel = d.telefone?.replace(/\D/g, '')
+  const gap =
+    d.preco_pedido != null && residual != null && residual.residual_total > 0
+      ? d.preco_pedido / residual.residual_total - 1
+      : null
+  return (
+    <div className="dono-direto">
+      <div className="dono-h">
+        <span className="dono-selo">proprietário direto</span>
+        <span className="dono-desde">verificado · {desde}</span>
+      </div>
+      <div className="dono-nome">
+        {d.nome} <span className="dono-rel">({RELACAO[d.relacao]})</span>
+      </div>
+      <div className="dono-contato">
+        {tel && (
+          <a href={`tel:+55${tel}`} title="Ligar para o proprietário">
+            {foneBR(tel)}
+          </a>
+        )}
+        {tel && (
+          <a href={`https://wa.me/55${tel}`} target="_blank" rel="noopener noreferrer" title="Abrir conversa no WhatsApp">
+            WhatsApp
+          </a>
+        )}
+        {d.email && <a href={`mailto:${d.email}`}>{d.email}</a>}
+      </div>
+      {d.preco_pedido != null && (
+        <div className="dono-preco">
+          Pede {brl.format(d.preco_pedido)}
+          {d.area_m2 != null && ` · ${m2(d.area_m2)} informados`}
+          {gap != null && (
+            <span className={gap <= 0 ? 'cabe' : 'caro'}>
+              {gap <= 0
+                ? ` · ${pct(Math.abs(gap) * 100)} abaixo do valor residual`
+                : ` · ${pct(gap * 100)} acima do valor residual`}
+            </span>
+          )}
+        </div>
+      )}
+      {d.mensagem && <p className="dono-msg">“{d.mensagem}”</p>}
+      <div className="fnote">
+        O dono autorizou mostrar este contato às incorporadoras do IncorpoData. Use só para negociar
+        este terreno.
+      </div>
+    </div>
+  )
+}
+
+/** Everything needed to ask a registry for the certidão (owner + liens), ready to copy. */
+function Dossie({ lot }: { lot: LotFicha }) {
+  const [copiado, setCopiado] = useState(false)
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(textoPedidoCertidao(lot))
+      setCopiado(true)
+      window.setTimeout(() => setCopiado(false), 2500)
+    } catch {
+      setCopiado(false)
+    }
+  }
+  return (
+    <div className="dossie">
+      <Row k="Código cartográfico (inscrição)" val={lot.inscricao ?? '—'} />
+      <Row k="Setor / quadra / lote" val={`${lot.setor ?? '—'} / ${lot.quadra ?? '—'} / ${lot.lote ?? '—'}`} />
+      <Row k="Endereço" val={`${lot.logradouro ?? '—'}, ${lot.bairro ?? '—'}, João Pessoa/PB`} />
+      <div className="dossie-acoes">
+        <button type="button" className="btn ghost" onClick={() => void copiar()}>
+          {copiado ? '✓ Dados copiados' : 'Copiar dados do pedido'}
+        </button>
+        <a className="btn ghost" href={ONR_CERTIDAO_URL} target="_blank" rel="noopener noreferrer">
+          Pedir certidão online (ONR)
+        </a>
+      </div>
+      <span className="sr-only" role="status" aria-live="polite">
+        {copiado ? 'Dados do pedido copiados' : ''}
+      </span>
+      <ul className="cartorios">
+        {CARTORIOS_JP.map((c) => (
+          <li key={c.nome}>
+            <a href={c.site} target="_blank" rel="noopener noreferrer">
+              {c.nome}
+            </a>
+            <span>{c.oficio}</span>
+            <span>
+              {c.endereco}
+              {c.telefone && ` · ${c.telefone}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="fnote">
+        A certidão de inteiro teor mostra o dono atual e os ônus do terreno. O pedido é um por
+        imóvel, com a sua identificação (Provimento CNJ 149/2023). Qual bairro fica em cada cartório
+        não é publicado: confirme com o cartório antes de pedir. Sem o número da matrícula, o
+        cartório busca pelo endereço e pode pedir a finalidade.
+      </div>
     </div>
   )
 }

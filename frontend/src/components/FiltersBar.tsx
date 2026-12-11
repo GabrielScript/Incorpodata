@@ -66,6 +66,18 @@ export function FiltersBar({ bairros, value, onChange }: Props) {
         </span>
       </label>
 
+      <label className="field-check">
+        <input
+          type="checkbox"
+          checked={value.soDireto}
+          onChange={(e) => set({ soDireto: e.target.checked })}
+        />
+        <span>
+          Só proprietário direto
+          <small>o dono cadastrou o terreno no IncorpoData e foi verificado</small>
+        </span>
+      </label>
+
       <label className="field">
         <span className="field-k">Ordenar por</span>
         <select value={value.sort} onChange={(e) => set({ sort: e.target.value as LotSort })}>

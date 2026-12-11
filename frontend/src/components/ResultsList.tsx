@@ -83,6 +83,11 @@ const ResultRow = memo(function ResultRow({
               ⚠ alerta
             </span>
           )}
+          {p.direto && (
+            <span className="row-direto" title="O proprietário ofereceu este terreno direto no IncorpoData — contato na ficha">
+              proprietário direto
+            </span>
+          )}
         </span>
         {p.area_projecao_max_m2 != null && (
           <span className="row-proj">cabe ~{fmtM2(p.area_projecao_max_m2)} no térreo</span>

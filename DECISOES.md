@@ -295,3 +295,56 @@ can be cited ("DECISOES 3").
       landbank (same source as the green on the map), so it never disagrees with the board.
     - A lot with notes or a stage past "triagem" asks once, inline ("Desmarcar mesmo" / "Manter
       salvo"), because unsaving deletes them; a plain saved lot unsaves at once. No browser dialog.
+
+26. **Lot owners: no bulk pull; collapsible side menu** (Gabriel, 2026-12-11: locate owners,
+    "ocultar lotes sem proprietário" filter, "<<" to collapse the menu; then "pode puxar os
+    proprietários em massa, o CNJ mudou a regra").
+    - Owner data we hold: none. `geo.lotes` and the WFS `Lotes` layer carry no owner; only
+      `LotesRurais` exposes name/CPF/parents/spouse, and that stays off-limits (LGPD).
+    - Registry (cartório): CNJ Provimento 149/2023 (CNN/CN/CNJ-Extra) arts. 123-126 still read the
+      same in the CNJ compiled text of Nov/2026: one certidão needs the requester's ID; requests "em
+      bloco" need ID + purpose and the officer may refuse them (art. 123 §§3-4); no certidão with
+      personal data from more than one matrícula (art. 124); searches by personal/real indicator need
+      secure ID + purpose (art. 126). Provimentos 212, 224 and 229 of 2026 do not touch this. Bulk
+      pull NOT done; if Gabriel has the number of a newer rule, re-check it.
+    - Also against bulk: ~R$ 65 per certidão (Pará 2026 table; PB not checked) x 22,920 vacant lots;
+      the ONR (ridigital.org.br) needs a logged-in requester; the prefeitura's IPTU owner is tax-secret
+      (CTN art. 198). JP has two registries: 1º RI Zona Sul (Cartório Carlos Ulysses) and 2º RI Zona
+      Norte (Cartório Eunápio Torres); circumscription per bairro not mapped yet.
+    - Lawful path proposed (not built): on demand, per lot, by the incorporadora itself (certidão via
+      ONR or at the cartório), with the owner kept in that user's own landbank in the browser. The
+      "only lots with an owner" filter could then use that private data. Waits for his OK.
+    - Built: "«" button at the top of the side menu collapses it to a 48 px rail ("»" reopens),
+      remembered in localStorage (`incorpodata:menu-recolhido`); aria-expanded/aria-controls/label.
+      The map grows by the freed width (MapLibre redraws: canvas 798 -> 998 px at 1366 px). Mobile:
+      48 px bar. E2E-checked with Playwright on the local prod copy.
+
+27. **Lot dossier for the certidão + owner offers ("proprietário direto")** (Gabriel, 2026-12-11:
+    "pode fazer o item 1 e o item 5").
+    - Item 1, dossier (ficha "Completo"): cartographic code, setor/quadra/lote, address, "Copiar dados
+      do pedido" (ready text for a certidão de inteiro teor with liens and purpose), link to the ONR
+      online request, and both JP registries (1º RI Zona Sul, Carlos Ulysses; 2º RI Zona Norte,
+      Eunápio Torres, with address/phone). No open source says which bairro belongs to which registry
+      (searched 11/12), so both are listed with "confirme com o cartório". No personal data involved.
+    - Item 5, public form at /proprietario (outside the access password; link on the password
+      screen): relation to the lot, name, phone/e-mail (one required), address, bairro, IPTU
+      inscription, area, asking price, message, versioned consent notice (`v1-2026-12-11`, LGPD art.
+      7 I), and a "retirar" mode. Anti-abuse: honeypot, 5 sends/IP/hour, size limits, the consent
+      version must match. The lot is matched by the first 9 digits of the IPTU inscription
+      (= geo.lotes.inscricao, setor+quadra+lote), only when exactly one lot has it.
+    - Nothing shows until Gabriel verifies: table `market.oferta_proprietario` (status pendente →
+      verificado/recusado/retirado; no FK to geo.lotes because the cadastre sync re-creates lots).
+      Review CLI `python -m src.ingest.ofertas_proprietario --listar | --verificar ID [--lote] |
+      --recusar | --retirar | --apagar [--prod]`; every run erases refused/withdrawn rows older than
+      30 days (what the notice promises), so run it at least monthly.
+    - In the app: verified lots are violet on the map (property `direto` in /lots and tiles; legend
+      "Proprietário direto"), badge in the list, filter "Só proprietário direto" (`so_direto`), and
+      the ficha shows the owner (name, phone with WhatsApp link, e-mail, asking price vs residual).
+      The owner block is added only by GET /lots/{id} (not the ranking nor the PDF).
+    - Model: classifieds, not brokerage: no commission, no intermediation (brokerage needs a CRECI);
+      the notice says so. Asking price does not feed the cash flow yet.
+    - Prod order: commit → `psql "$DATABASE_URL" -1 -f sql/migrations/20261211_oferta_proprietario.up.sql`
+      on Neon → deploy. Deploying first breaks /lots, the tiles and the ficha (they read the table).
+    - Tests: tests/test_proprietarios.py (14 API + 1 DB integration on the local copy); full suite
+      299 passed; Playwright e2e on the local copy (form → match → pending hidden → verify → violet
+      lot, filter, ficha, dossier copy → withdraw), test rows removed.

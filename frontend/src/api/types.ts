@@ -153,6 +153,18 @@ export interface LandbankItem {
   area_geom_m2?: number | null
 }
 
+/** Verified owner offer ("proprietário direto"): what the owner consented to share. */
+export interface ProprietarioDireto {
+  relacao: 'proprietario' | 'coproprietario' | 'herdeiro' | 'procurador'
+  nome: string
+  telefone?: string | null
+  email?: string | null
+  preco_pedido?: number | null
+  area_m2?: number | null
+  mensagem?: string | null
+  desde: string
+}
+
 export interface LotFicha {
   id: number
   inscricao?: string | null
@@ -180,6 +192,7 @@ export interface LotFicha {
   fluxo_bloqueado?: boolean
   score?: Score | null
   score_bloqueado?: boolean
+  proprietario_direto?: ProprietarioDireto | null
 }
 
 export interface Oportunidade {
@@ -206,6 +219,8 @@ export interface LotProperties {
   sigla?: string | null
   /** Vago com sinal de construção, água, rio ou gleba — detalhe na ficha. */
   alerta?: boolean
+  /** The owner offered this lot directly (verified offer). */
+  direto?: boolean
   a_venda: boolean
   preco?: number | null
   preco_m2?: number | null

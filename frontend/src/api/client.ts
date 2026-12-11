@@ -65,6 +65,52 @@ export async function entrarComSenha(senha: string): Promise<void> {
   throw new Error(detail)
 }
 
+// ───────── owner offers (public form at /proprietario) ─────────
+/** Version of the consent notice on the owner form; must match CONSENTIMENTO_VERSAO in
+ *  src/api/proprietarios.py (bump both when the notice text changes). */
+export const CONSENTIMENTO_VERSAO = 'v1-2026-12-11'
+
+export interface OfertaProprietario {
+  pedido: 'ofertar' | 'retirar'
+  relacao: 'proprietario' | 'coproprietario' | 'herdeiro' | 'procurador'
+  nome: string
+  telefone?: string
+  email?: string
+  endereco: string
+  bairro?: string
+  inscricao?: string
+  area_m2?: number
+  preco_pedido?: number
+  mensagem?: string
+  consentimento: boolean
+  consentimento_versao: string
+  site?: string // honeypot: stays empty
+}
+
+/** Sends the owner form. Rejects with a message in Portuguese (validation or too many sends). */
+export async function enviarOferta(o: OfertaProprietario): Promise<{ lote_encontrado: boolean }> {
+  const res = await fetch(`${BASE}/proprietarios/ofertas`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(o),
+  })
+  if (res.ok) return (await res.json()) as { lote_encontrado: boolean }
+  let detail = 'Não foi possível enviar agora. Tente de novo em instantes.'
+  try {
+    const j = (await res.json()) as { detail?: unknown }
+    if (typeof j?.detail === 'string') detail = j.detail
+    else if (Array.isArray(j?.detail) && j.detail.length > 0) {
+      const e = j.detail[0] as { msg?: string; loc?: unknown[] }
+      const campo = Array.isArray(e.loc) ? String(e.loc[e.loc.length - 1]) : ''
+      const msg = (e.msg ?? '').replace(/^Value error, /, '')
+      detail = campo && campo !== 'body' ? `Confira o campo "${campo}": ${msg}` : msg || detail
+    }
+  } catch {
+    /* corpo não-JSON */
+  }
+  throw new Error(detail)
+}
+
 export async function sairDoAcesso(): Promise<void> {
   await fetch(`${BASE}/acesso`, { method: 'DELETE' })
   window.dispatchEvent(new Event(ACESSO_EXPIRADO))
@@ -88,6 +134,8 @@ export interface LotFilters {
   // Hide vacant lots with an alert (building, water, paved yard/parking, APP, protected area,
   // gleba). On by default: the map shows the lots that hold up as vacant and buildable.
   semAlerta: boolean
+  // Only lots whose owner offered them directly (verified offer, src/api/proprietarios.py).
+  soDireto: boolean
   sort: LotSort
 }
 
@@ -119,6 +167,7 @@ function recorteParams(f: Omit<LotFilters, 'sort'>): URLSearchParams {
   if (f.areaMin.trim()) p.set('area_min', f.areaMin.trim())
   if (f.areaMax.trim()) p.set('area_max', f.areaMax.trim())
   if (f.semAlerta) p.set('sem_alerta', 'true')
+  if (f.soDireto) p.set('so_direto', 'true')
   return p
 }
 

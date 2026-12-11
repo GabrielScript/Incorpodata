@@ -20,6 +20,7 @@ import type { PremissasFicha } from './api/types'
 
 // Premissas da ficha ficam no navegador: são o "caderno de custos" de quem usa o app.
 const PREMISSAS_KEY = 'incorpodata:premissas'
+const MENU_RECOLHIDO_KEY = 'incorpodata:menu-recolhido'
 
 function lerPremissas(): PremissasFicha {
   try {
@@ -45,6 +46,7 @@ export default function App() {
     areaMin: '',
     areaMax: '',
     semAlerta: true,
+    soDireto: false,
     sort: 'none',
   })
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -63,11 +65,18 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(PREMISSAS_KEY, JSON.stringify(premissas))
   }, [premissas])
+  // Collapsed side menu ("«"): the map takes the freed width; the choice survives reloads.
+  const [menuRecolhido, setMenuRecolhido] = useState(
+    () => localStorage.getItem(MENU_RECOLHIDO_KEY) === '1',
+  )
+  useEffect(() => {
+    localStorage.setItem(MENU_RECOLHIDO_KEY, menuRecolhido ? '1' : '0')
+  }, [menuRecolhido])
 
   const bairros = useAsync(() => listBairros(), [])
   const lots = useAsync(
     () => listLots(filters),
-    [filters.bairro, filters.areaMin, filters.areaMax, filters.semAlerta, filters.sort],
+    [filters.bairro, filters.areaMin, filters.areaMax, filters.semAlerta, filters.soDireto, filters.sort],
   )
   const ficha = useAsync(
     () => (selectedId == null ? Promise.resolve(null) : getLot(selectedId, premissas)),
@@ -81,30 +90,45 @@ export default function App() {
 
   return (
     <div className="app">
-      <aside className="sidebar">
-        <h1 className="brand">
-          <span className="brand-incorpo">Incorpo</span>
-          <span>Data</span>
-          <small>Viabilidade de terrenos</small>
-        </h1>
-        <nav className="viewnav" aria-label="Seções">
-          {VIEWS.map(([id, label]) => (
-            <button
-              key={id}
-              className={view === id ? 'on' : ''}
-              aria-current={view === id ? 'page' : undefined}
-              onClick={() => setView(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-        {view !== 'landbank' && (
-          <FiltersBar bairros={bairros.data ?? []} value={filters} onChange={setFilters} />
-        )}
-        <button className="sidebar-sair" type="button" onClick={() => void sairDoAcesso()}>
-          Sair
+      <aside id="menu-lateral" className={menuRecolhido ? 'sidebar recolhida' : 'sidebar'}>
+        <button
+          className="sidebar-toggle"
+          type="button"
+          aria-controls="menu-lateral"
+          aria-expanded={!menuRecolhido}
+          aria-label={menuRecolhido ? 'Expandir menu' : 'Recolher menu'}
+          title={menuRecolhido ? 'Expandir menu' : 'Recolher menu'}
+          onClick={() => setMenuRecolhido((r) => !r)}
+        >
+          <span aria-hidden="true">{menuRecolhido ? '»' : '«'}</span>
         </button>
+        {!menuRecolhido && (
+          <>
+            <h1 className="brand">
+              <span className="brand-incorpo">Incorpo</span>
+              <span>Data</span>
+              <small>Viabilidade de terrenos</small>
+            </h1>
+            <nav className="viewnav" aria-label="Seções">
+              {VIEWS.map(([id, label]) => (
+                <button
+                  key={id}
+                  className={view === id ? 'on' : ''}
+                  aria-current={view === id ? 'page' : undefined}
+                  onClick={() => setView(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+            {view !== 'landbank' && (
+              <FiltersBar bairros={bairros.data ?? []} value={filters} onChange={setFilters} />
+            )}
+            <button className="sidebar-sair" type="button" onClick={() => void sairDoAcesso()}>
+              Sair
+            </button>
+          </>
+        )}
       </aside>
       {view === 'explorar' && (
         <main className="main">

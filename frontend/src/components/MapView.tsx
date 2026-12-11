@@ -54,17 +54,23 @@ const ALERTA: ExpressionSpecification = ['boolean', ['get', 'alerta'], false]
 const SELECIONADO: ExpressionSpecification = ['boolean', ['feature-state', 'selected'], false]
 // Saved in the landbank (feature-state set from the browser's landbank): light green, over any other.
 const SALVO: ExpressionSpecification = ['boolean', ['feature-state', 'saved'], false]
+// Owner offered the lot directly (verified; property `direto` from the API): violet.
+const DIRETO: ExpressionSpecification = ['boolean', ['get', 'direto'], false]
 const COR_LOTE = {
   vago: '#7c878d',
   construido: '#b7bec2',
   alerta: '#c77d12',
   salvo: '#8fe3a8',
+  direto: '#7b61d1',
 } as const
 const COR_SALVO_LINHA = '#2f8f4e'
+const COR_DIRETO_LINHA = '#4b3797'
 const FILL_COLOR: ExpressionSpecification = [
   'case',
   SALVO,
   COR_LOTE.salvo,
+  DIRETO,
+  COR_LOTE.direto,
   ALERTA,
   COR_LOTE.alerta,
   VAGO,
@@ -75,21 +81,23 @@ const FILL_COLOR: ExpressionSpecification = [
 // Paint do lote, reusado no addLayer e no toggle (fonte única — não duplicar expressão).
 // No mapa: cheio e colorido (legibilidade). No satélite: quase só contorno branco, pra a
 // imagem do terreno aparecer por baixo do polígono — o contorno do lote com alerta segue âmbar.
-const FILL_MAP: ExpressionSpecification = ['case', SELECIONADO, 0.6, SALVO, 0.75, 0.22]
-const FILL_SAT: ExpressionSpecification = ['case', SELECIONADO, 0.18, SALVO, 0.45, 0]
+const FILL_MAP: ExpressionSpecification = ['case', SELECIONADO, 0.6, SALVO, 0.75, DIRETO, 0.7, 0.22]
+const FILL_SAT: ExpressionSpecification = ['case', SELECIONADO, 0.18, SALVO, 0.45, DIRETO, 0.45, 0]
 const LINE_COLOR_MAP: ExpressionSpecification = [
   'case',
   SELECIONADO,
   '#0b3d39',
   SALVO,
   COR_SALVO_LINHA,
+  DIRETO,
+  COR_DIRETO_LINHA,
   ALERTA,
   COR_LOTE.alerta,
   '#516068',
 ]
-const LINE_COLOR_SAT: ExpressionSpecification = ['case', SALVO, COR_LOTE.salvo, ALERTA, '#f5b041', '#ffffff']
-const LINE_WIDTH_MAP: ExpressionSpecification = ['case', SELECIONADO, 2.5, SALVO, 1.5, ALERTA, 1, 0.5]
-const LINE_WIDTH_SAT: ExpressionSpecification = ['case', SELECIONADO, 3, SALVO, 2.2, 1.2]
+const LINE_COLOR_SAT: ExpressionSpecification = ['case', SALVO, COR_LOTE.salvo, DIRETO, '#b9a8ff', ALERTA, '#f5b041', '#ffffff']
+const LINE_WIDTH_MAP: ExpressionSpecification = ['case', SELECIONADO, 2.5, SALVO, 1.5, DIRETO, 1.5, ALERTA, 1, 0.5]
+const LINE_WIDTH_SAT: ExpressionSpecification = ['case', SELECIONADO, 3, SALVO, 2.2, DIRETO, 2.2, 1.2]
 
 /** Liga o basemap escolhido e ajusta o polígono do lote a ele. Chamado no `load` (estado
  *  inicial) e no toggle: o efeito do toggle não roda antes de o mapa ficar pronto. */
@@ -154,9 +162,10 @@ export function MapView({ data, tilesUrl, selectedId, selectedCenter, savedIds, 
   const satelliteRef = useRef(satellite)
   // Legenda só com o que existe no recorte (fixa em "Vago" mentia com construídos na tela).
   const legenda = useMemo(() => {
-    const l = { vago: false, construido: false, alerta: false }
+    const l = { vago: false, construido: false, alerta: false, direto: false }
     for (const f of data?.features ?? []) {
-      const p = f.properties as { tipo?: string; alerta?: boolean } | null
+      const p = f.properties as { tipo?: string; alerta?: boolean; direto?: boolean } | null
+      if (p?.direto) l.direto = true
       if (p?.alerta) l.alerta = true
       else if (p?.tipo === 'TERRITORIAL') l.vago = true
       else l.construido = true
@@ -363,6 +372,11 @@ export function MapView({ data, tilesUrl, selectedId, selectedCenter, savedIds, 
         {savedIds.length > 0 && (
           <span title="Lotes que você salvou no landbank">
             <i className="sw" style={{ background: COR_LOTE.salvo, outline: `1px solid ${COR_SALVO_LINHA}` }} /> Salvo
+          </span>
+        )}
+        {legenda.direto && (
+          <span title="O proprietário ofereceu o terreno direto no IncorpoData (verificado) — contato na ficha">
+            <i className="sw" style={{ background: COR_LOTE.direto, outline: `1px solid ${COR_DIRETO_LINHA}` }} /> Proprietário direto
           </span>
         )}
         {legenda.alerta && (

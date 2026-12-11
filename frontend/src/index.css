@@ -91,6 +91,37 @@ button {
 .sidebar :focus-visible {
   outline-color: var(--gold-light);
 }
+.sidebar {
+  position: relative;
+}
+/* "«" collapses the menu to a thin rail; "»" brings it back. */
+.sidebar-toggle {
+  position: absolute;
+  top: 16px;
+  right: 10px;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--side-line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--side-muted);
+  font-size: 17px;
+  line-height: 1;
+  transition: color 150ms var(--ease), background-color 150ms var(--ease);
+}
+.sidebar-toggle:hover {
+  color: var(--side-ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+.sidebar.recolhida {
+  flex-basis: 48px;
+  padding: 0;
+  overflow: hidden;
+}
 .brand {
   margin: 0;
   padding: 0 6px 18px;
@@ -1270,6 +1301,13 @@ button {
     gap: 14px;
     padding: 14px 16px;
   }
+  .sidebar.recolhida {
+    height: 48px;
+    padding: 0;
+  }
+  .sidebar-toggle {
+    top: 10px;
+  }
   .brand {
     font-size: 20px;
     padding-bottom: 12px;
@@ -1334,5 +1372,275 @@ button {
   }
   .op-card:hover {
     transform: none;
+  }
+}
+
+/* ───────── owner offers: list badge, ficha block, certidão dossier ───────── */
+:root {
+  --direto: #7b61d1; /* violet lot fill on the map */
+  --direto-ink: #4b3797; /* 8.6:1 on --direto-soft */
+  --direto-soft: #f1edfc;
+  --direto-line: #cfc3f3;
+}
+.row-direto {
+  margin-left: 6px;
+  color: var(--direto-ink);
+  background: var(--direto-soft);
+  border: 1px solid var(--direto-line);
+  border-radius: 999px;
+  padding: 0 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.dono-direto {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--direto-line);
+  border-radius: var(--radius);
+  background: var(--direto-soft);
+  color: var(--ink);
+}
+.section .dono-direto {
+  margin: 4px 0 0;
+}
+.dono-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.dono-selo {
+  white-space: nowrap;
+  color: #fff;
+  background: var(--direto-ink);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.dono-desde {
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.dono-nome {
+  font-weight: 600;
+}
+.dono-rel {
+  font-weight: 400;
+  color: var(--muted);
+}
+.dono-contato {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.dono-contato a {
+  color: var(--direto-ink);
+  font-weight: 600;
+}
+.dono-preco {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.dono-preco .cabe {
+  color: var(--accent-ink);
+}
+.dono-preco .caro {
+  color: var(--warn);
+}
+.dono-msg {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--muted);
+}
+.dossie-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.cartorios {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.cartorios li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.cartorios a {
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.gate-prop {
+  display: block;
+  margin-top: 14px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--side-muted);
+}
+.gate-prop:hover {
+  color: var(--side-ink);
+}
+
+/* ───────── public owner page (/proprietario) ───────── */
+.prop-page {
+  min-height: 100%;
+  overflow-y: auto;
+  background: var(--bg);
+  padding: 40px 16px;
+}
+.prop-card {
+  max-width: 620px;
+  margin: 0 auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  padding: 28px 28px 32px;
+}
+.prop-marca {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 20px;
+  text-decoration: none;
+  color: var(--gold-ink);
+}
+.prop-marca .brand-incorpo {
+  color: var(--accent);
+}
+.prop-card h1 {
+  margin: 18px 0 8px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 1.2;
+}
+.prop-lead {
+  margin: 0 0 18px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.prop-modo {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+.prop-modo button {
+  border: 0;
+  background: var(--surface);
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.prop-modo button.on {
+  background: var(--accent);
+  color: #fff;
+}
+.prop-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.prop-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  flex: 1;
+  min-width: 0;
+}
+.prop-field input,
+.prop-field select,
+.prop-field textarea {
+  font: inherit;
+  font-weight: 400;
+  font-size: 14px;
+  padding: 9px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+.prop-field textarea {
+  resize: vertical;
+}
+.prop-2 {
+  display: flex;
+  gap: 12px;
+}
+.prop-hint {
+  margin: -6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.prop-hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.prop-aviso {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+.prop-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13.5px;
+}
+.prop-check input {
+  margin-top: 3px;
+}
+.prop-erro {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.prop-enviar {
+  align-self: flex-start;
+  padding: 10px 18px;
+  font-size: 14px;
+}
+@media (max-width: 560px) {
+  .prop-2 {
+    flex-direction: column;
+  }
+  .prop-card {
+    padding: 22px 18px 26px;
   }
 }

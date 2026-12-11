@@ -1,6 +1,8 @@
 """Modelos de request/response da API (Pydantic v2)."""
 from __future__ import annotations
 
+from datetime import datetime
+
 from pydantic import BaseModel, EmailStr, Field
 
 
@@ -147,6 +149,19 @@ class Score(BaseModel):
     nota_metodo: str
 
 
+class ProprietarioDireto(BaseModel):
+    """Verified offer shown in the ficha: only what the owner consented to share."""
+
+    relacao: str
+    nome: str
+    telefone: str | None = None
+    email: str | None = None
+    preco_pedido: float | None = None
+    area_m2: float | None = None
+    mensagem: str | None = None
+    desde: datetime
+
+
 class LotFicha(BaseModel):
     id: int
     inscricao: str | None = None
@@ -177,6 +192,8 @@ class LotFicha(BaseModel):
     fluxo_bloqueado: bool = False
     score: Score | None = None
     score_bloqueado: bool = False
+    # Verified owner offer ("proprietário direto"), set by GET /lots/{id} only.
+    proprietario_direto: ProprietarioDireto | None = None
 
 
 class Oportunidade(BaseModel):

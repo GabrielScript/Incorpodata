@@ -30,8 +30,9 @@ COOKIE = "incorpodata_acesso"
 ACCESS_DAYS = 30
 _SUB = "acesso"
 
-# Paths that answer without the cookie: health check and the password endpoint itself.
-CAMINHOS_LIVRES = frozenset({"/api/health", "/api/acesso"})
+# Paths that answer without the cookie: health check, the password endpoint itself and the
+# public owner form (src/api/proprietarios.py; it only writes a pending offer, reads nothing).
+CAMINHOS_LIVRES = frozenset({"/api/health", "/api/acesso", "/api/proprietarios/ofertas"})
 # Prefixes behind the gate. The static frontend stays public (the repo is public anyway);
 # it shows the password screen when the API says 401.
 PREFIXOS_TRAVADOS = ("/api", "/docs", "/redoc", "/openapi.json")

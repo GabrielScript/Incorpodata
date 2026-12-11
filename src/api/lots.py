@@ -11,6 +11,7 @@ from sqlalchemy.engine import Connection
 from src.api.auth import get_current_plan, get_optional_plan
 from src.api.db import get_conn
 from src.api.pdf import build_ficha_pdf
+from src.api.proprietarios import DIRETO_SQL, oferta_do_lote
 from src.db.database import INTERNAL_SRID
 from src.api.plans import limits_for
 from src.api.fluxo import (
@@ -122,6 +123,7 @@ _LOTES_FILTRADOS = """
       AND (:area_min IS NULL OR l.area_geom_m2 >= :area_min)
       AND (:area_max IS NULL OR l.area_geom_m2 <= :area_max)
       AND (NOT :sem_alerta OR NOT {alerta})
+      AND (NOT :so_direto OR {direto})
 """
 
 # Lote vago com alerta (precisa de `la` = geo.lote_alerta, `dl` = geo.lote_cobertura_dl e `l` no FROM): sinal de construção,
@@ -140,7 +142,7 @@ _ALERTA_SQL = """(
     OR COALESCE(dl.pct_agua, 0) > :alerta_dl_agua_pct
 )"""
 # `sem_alerta` hides those lots from the list and the map (the default in the UI since 11/12/2026).
-_LOTES_FILTRADOS = _LOTES_FILTRADOS.format(alerta=_ALERTA_SQL)
+_LOTES_FILTRADOS = _LOTES_FILTRADOS.format(alerta=_ALERTA_SQL, direto=DIRETO_SQL)
 _ALERTA_PARAMS: dict[str, object] = {
     "alerta_edif_pct": ALERTA_EDIFICADO_PCT,
     "alerta_agua_pct": ALERTA_AGUA_PCT,
@@ -162,6 +164,7 @@ TILE_CACHE_S = 600  # lote só muda na carga do cadastro; 10 min poupa o Neon no
 def _filtro_params(
     bairro: str, only_vacant: bool, a_venda: bool, area_min: float | None, area_max: float | None,
     sem_alerta: bool = False,
+    so_direto: bool = False,
 ) -> dict[str, object]:
     """Parâmetros de `_LOTES_FILTRADOS` (filtros da UI + liga-desliga do anúncio) e de `_ALERTA_SQL`."""
     return {
@@ -172,6 +175,7 @@ def _filtro_params(
         "area_max": area_max,
         "anuncios_ativos": ANUNCIOS_ATIVOS,
         "sem_alerta": sem_alerta,
+        "so_direto": so_direto,
         **_ALERTA_PARAMS,
     }
 
@@ -197,6 +201,7 @@ def list_lots(
     area_min: float | None = Query(None, ge=0, description="área mínima do lote (m²)"),
     area_max: float | None = Query(None, ge=0, description="área máxima do lote (m²)"),
     sem_alerta: bool = Query(False, description="oculta lote vago com alerta (construção, água, pátio...)"),
+    so_direto: bool = Query(False, description="só lotes com oferta verificada do proprietário"),
     sort: str = Query("none", pattern=_SORT_PATTERN, description="ordenação (ver _ORDER)"),
     limit: int = Query(LIMITE_LOTES_MAPA, ge=1, le=LIMITE_LOTES_MAPA),
     conn: Connection = Depends(get_conn),
@@ -210,13 +215,13 @@ def list_lots(
         SELECT l.id, l.logradouro, l.bairro, l.tipo, l.area_geom_m2, lz.sigla,
                lz.area_projecao_max_m2,
                (al.anuncio_id IS NOT NULL) AS a_venda, al.preco, al.preco_m2,
-               {_ALERTA_SQL} AS alerta,
+               {_ALERTA_SQL} AS alerta, {DIRETO_SQL} AS direto,
                ST_AsGeoJSON(ST_Transform(l.geom, 4326), 6) AS geojson
         {_LOTES_FILTRADOS}
         ORDER BY {_ORDER[sort]}
         LIMIT :limit
     """
-    params = _filtro_params(bairro, only_vacant, a_venda, area_min, area_max, sem_alerta)
+    params = _filtro_params(bairro, only_vacant, a_venda, area_min, area_max, sem_alerta, so_direto)
     # 1 a mais que o teto = sabe se cortou sem um COUNT(*) à parte
     rows = conn.execute(text(sql), params | {"limit": limit + 1}).mappings().all()
     truncado = len(rows) > limit
@@ -237,6 +242,7 @@ def list_lots(
             "area_projecao_max_m2": _f(r["area_projecao_max_m2"]),
             "geometria_suspeita": geometria_suspeita(_f(r["area_geom_m2"])),
             "alerta": bool(r["alerta"]),
+            "direto": bool(r.get("direto")),
             "sigla": r["sigla"],
             # desligado, o LATERAL não casa nada: a_venda False e preço None por construção
             "a_venda": bool(r["a_venda"]),
@@ -265,6 +271,7 @@ def lot_tiles(
     area_min: float | None = Query(None, ge=0),
     area_max: float | None = Query(None, ge=0),
     sem_alerta: bool = Query(False),
+    so_direto: bool = Query(False),
     conn: Connection = Depends(get_conn),
 ) -> Response:
     """Tile MVT (camada `lotes`) com os mesmos filtros de /lots. Só o que o mapa pinta:
@@ -274,7 +281,7 @@ def lot_tiles(
     # && no SRID interno (índice GIST de geo.lotes); o recorte fino é do ST_AsMVTGeom.
     sql = f"""
         SELECT ST_AsMVT(t, 'lotes', 4096, 'geom', 'id') FROM (
-            SELECT l.id, l.tipo, {_ALERTA_SQL} AS alerta,
+            SELECT l.id, l.tipo, {_ALERTA_SQL} AS alerta, {DIRETO_SQL} AS direto,
                    ST_AsMVTGeom(ST_Transform(l.geom, 3857), ST_TileEnvelope(:z, :x, :y),
                                 4096, 64, true) AS geom
             {_LOTES_FILTRADOS}
@@ -282,7 +289,7 @@ def lot_tiles(
         ) t
         WHERE t.geom IS NOT NULL
     """
-    params = _filtro_params(bairro, only_vacant, a_venda, area_min, area_max, sem_alerta)
+    params = _filtro_params(bairro, only_vacant, a_venda, area_min, area_max, sem_alerta, so_direto)
     mvt = conn.execute(text(sql), params | {"z": z, "x": x, "y": y}).scalar()
     return Response(
         content=bytes(mvt or b""),
@@ -682,6 +689,7 @@ def get_lot(
     ficha = _load_ficha(lot_id, conn, premissas)
     if ficha is None:
         raise HTTPException(status_code=404, detail="lote não encontrado")
+    ficha.proprietario_direto = oferta_do_lote(conn, lot_id)
     # Gate freemium: tier sem vgv_detalhado vê a ficha, mas VGV e residual viram teaser
     # bloqueado (são as saídas de DECISÃO — "quanto vende" e "quanto pagar").
     if not limits_for(plano).vgv_detalhado:

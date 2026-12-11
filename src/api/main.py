@@ -12,7 +12,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.api import access
@@ -20,6 +20,7 @@ from src.api.access import router as access_router
 from src.api.auth import router as auth_router
 from src.api.landbank import router as landbank_router
 from src.api.lots import router as lots_router
+from src.api.proprietarios import router as proprietarios_router
 
 app = FastAPI(title="IncorpoData API", version="0.1.0")
 
@@ -65,6 +66,7 @@ app.include_router(access_router)
 app.include_router(lots_router)
 app.include_router(auth_router)
 app.include_router(landbank_router)
+app.include_router(proprietarios_router)
 
 
 @app.get("/api/health")
@@ -76,4 +78,10 @@ def health() -> dict:
 # Caminho via FRONTEND_DIST; default = frontend/dist na raiz do projeto.
 _dist = Path(os.getenv("FRONTEND_DIST", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
 if _dist.is_dir():
+    # Public owner page ("cadastre seu terreno"): same single-page app, opened at /proprietario.
+    # StaticFiles has no SPA fallback, so the path is served explicitly.
+    @app.get("/proprietario", include_in_schema=False)
+    def pagina_proprietario() -> FileResponse:
+        return FileResponse(_dist / "index.html")
+
     app.mount("/", StaticFiles(directory=str(_dist), html=True), name="frontend")

@@ -236,3 +236,32 @@ FROM market.comps
 WHERE business = 'SALE'
   AND preco_m2 BETWEEN 800 AND 30000
 GROUP BY bairro, tipo;
+
+-- Owner offers ("proprietário direto"), with consent; see sql/migrations/20261211_oferta_proprietario.up.sql
+CREATE TABLE IF NOT EXISTS market.oferta_proprietario (
+  id                    bigserial PRIMARY KEY,
+  criado_em             timestamptz NOT NULL DEFAULT now(),
+  pedido                text NOT NULL DEFAULT 'ofertar'
+                        CHECK (pedido IN ('ofertar', 'retirar')),
+  relacao               text NOT NULL
+                        CHECK (relacao IN ('proprietario', 'coproprietario', 'herdeiro', 'procurador')),
+  nome                  text NOT NULL,
+  telefone              text,
+  email                 text,
+  endereco              text NOT NULL,
+  bairro                text,
+  inscricao_informada   text,                -- as typed by the owner (IPTU bill)
+  lote_id               bigint,              -- geo.lotes.id matched by the 9-digit code, or set by hand
+  area_m2               numeric,
+  preco_pedido          numeric,
+  mensagem              text,
+  consentimento_versao  text NOT NULL,       -- version of the notice the owner accepted
+  consentimento_em      timestamptz NOT NULL,
+  status                text NOT NULL DEFAULT 'pendente'
+                        CHECK (status IN ('pendente', 'verificado', 'recusado', 'retirado')),
+  status_em             timestamptz,
+  nota_interna          text,
+  CHECK (telefone IS NOT NULL OR email IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS idx_oferta_proprietario_lote
+  ON market.oferta_proprietario (lote_id) WHERE status = 'verificado';

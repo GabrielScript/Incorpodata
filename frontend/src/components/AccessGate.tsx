@@ -115,6 +115,9 @@ function SenhaForm({
         <button className="btn gate-btn" type="submit" disabled={enviando || !senha.trim()}>
           {enviando ? 'Entrando…' : 'Entrar'}
         </button>
+        <a className="gate-prop" href="/proprietario">
+          Tem um terreno para vender? Cadastre aqui
+        </a>
       </form>
     </div>
   )
