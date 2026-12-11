@@ -67,6 +67,51 @@ Spec completa: `docs/superpowers/specs/2026-06-15-terraiq-app-design.md`. Respon
 
 
 
+
+## Updates — 2026-12-11
+
+### Developer metrics on the lot sheet
+Checked against the developer workbook `Viabilidade de incorporação.xlsx` (Premissas / Fluxo / Indicadores).
+- **Cost side** (`estimar_residual`, pure and tested): construction cost ÷ VGV (reference 40–55%), the
+  **break-even sale price** per private m² where the residual is zero, and the residual with the construction
+  cost at **±10%**.
+- **Cost drift:** CUB-PB R8-N May → Oct/2026, 1,692.01 → 1,727.12 (+2.08%, ~5.1% a year). It stands in for a
+  budget standard deviation, which needs the builder's own finished-job budgets.
+- **User premises:** `GET /api/lots/{id}` and `/pdf` take `custo_obra_m2` (500–20,000), `margem_alvo` (0–0.6)
+  and `eficiencia` (0.3–1); out of range → 422. The ficha form keeps only the changed fields in localStorage
+  (`incorpodata:premissas`). The ranking (`/api/oportunidades`) keeps the defaults.
+- **Cash flow** (`src/api/fluxo.py`, pure and tested): monthly port of the workbook with IRR, NPV at a 15%
+  hurdle rate, peak cash exposure, payback, ROI on exposure (profit ÷ peak exposure) and MOIC. Land at month 0 =
+  the matched listing's asking price, else the residual (then profit = target margin × VGV, tested).
+- **Sales speed:** market VSO for João Pessoa, 4.67% a month (Índice Creci 360°, CRECI-PB, Sep/2026), shown next
+  to the sales premise (30% at launch + 24 months). At 4.67% a month, 90% of a fresh stock takes ~48 months, so
+  the default pace is optimistic.
+
+### Cleaner map
+- **DL land cover alerts:** `geo.lote_cobertura_dl` (migration `sql/migrations/20261211_cobertura_dl`, loader
+  `python -m src.ingest.cobertura_dl [--aplicar]`) holds the 2021-orthophoto land cover of 2,569 big vacant lots.
+  A lot more than 25% built-up/paved (yards, parking, sheds) or under water now raises an alert (+76 lots).
+- **"Ocultar lotes com alerta"** (on by default; API `sem_alerta=true`): the map and the list show 19,963 of the
+  22,920 vacant lots. Limit: the DL covers lots ≥ 1,000 m² only, and the photo is from 2021.
+- **Saved lots:** "Salvar lote" / "✓ Lote salvo" + "Desmarcar" on the ficha (asks first when the lot has notes
+  or a stage); saved lots are painted light green on the map (MapLibre feature-state `saved`). The brand
+  "Incorpo" is light green too.
+
+### Production notes
+- Access has a single shared password (`ACCESS_PASSWORD`) since 2026-12-10, so the "Sem login" lines above are
+  outdated.
+- Deploy code with `gcloud run deploy --source . --no-traffic --tag candidato`, test the candidate URL, then
+  `update-traffic --to-latest`. Never `--set-env-vars` (it replaces the whole env). A new table the code reads must
+  exist in the database **before** the deploy.
+
+### Open items
+- The ficha premises travel in the request URL, so Cloud Run logs keep them: compute in the browser or move them
+  out of the URL before real clients use custom costs.
+- One login per developer company (tenant), private data kept apart, logged support access.
+- Unlotted land layer (glebas and Atlantic Forest remnants outside the cadastre, ~66 km² of the zoned city, most
+  of it ZEPA): proposed, not started.
+- Street View preview on the ficha (Static API, needs a key and billing): offered, not started.
+
 ## Produção
 - **No ar:** https://incorpodata-550574336825.southamerica-east1.run.app — projeto GCP `incorpodata-app`, região `southamerica-east1`, banco Neon (free).
 - **Redeploy:** `PROJECT=incorpodata-app DATABASE_URL='<neon-url>' JWT_SECRET='<segredo>' bash deploy/deploy_cloudrun.sh` (runbook em `deploy/DEPLOY.md`).
