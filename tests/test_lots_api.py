@@ -94,13 +94,14 @@ def test_feature_geojson_valida(api):
 
 
 def test_lista_marca_lote_com_alerta_com_os_limiares_da_viabilidade(api):
-    from src.api.viability import ALERTA_AGUA_PCT, ALERTA_EDIFICADO_PCT
+    from src.api.viability import ALERTA_AGUA_PCT, ALERTA_APP_PCT, ALERTA_EDIFICADO_PCT
 
     client, conn = api(11)
     feats = client.get("/api/lots").json()["features"]
     assert [f["properties"]["alerta"] for f in feats] == [i % 10 == 0 for i in range(11)]
     assert conn.params["alerta_edif_pct"] == ALERTA_EDIFICADO_PCT
     assert conn.params["alerta_agua_pct"] == ALERTA_AGUA_PCT
+    assert conn.params["alerta_app_pct"] == ALERTA_APP_PCT
 
 
 def test_anuncios_desligados_por_padrao(api):

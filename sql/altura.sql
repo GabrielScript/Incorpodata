@@ -23,3 +23,18 @@ GROUP BY l.id;
 
 UPDATE geo.lote_restricao
 SET altura_livre = (faixa_orla IS NULL AND NOT em_centro_historico AND NOT em_barreira);
+
+-- Orla tangent line (TAC MPPB × Prefeitura, 09/12/2026 + Decreto 9.718/2021, art. 54 §2º): the
+-- height grows with the distance from the START of the 500 m strip. The start line = the sea
+-- edge of band 1 (its boundary minus the edge it shares with band 2). The distance is taken
+-- from the lot's point nearest the sea (the most restrictive one). Same rule in
+-- src/ingest/sync_lotes.py (_SQL_DIST_ORLA).
+WITH f1 AS (SELECT ST_Union(geom) AS g FROM geo.restricao_altura
+            WHERE tipo = 'faixa_orla' AND rotulo LIKE '1%'),
+     f2 AS (SELECT ST_Union(geom) AS g FROM geo.restricao_altura
+            WHERE tipo = 'faixa_orla' AND rotulo LIKE '2%'),
+     inicio AS (SELECT ST_Difference(ST_Boundary(f1.g), ST_Buffer(f2.g, 1.0)) AS g FROM f1, f2)
+UPDATE geo.lote_restricao r
+SET dist_orla_m = ST_Distance(l.geom, inicio.g)
+FROM geo.lotes l, inicio
+WHERE l.id = r.lote_id AND r.faixa_orla IS NOT NULL;

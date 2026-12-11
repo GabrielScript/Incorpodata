@@ -6,7 +6,14 @@ import { LotFichaPanel } from './components/LotFichaPanel'
 import { LandbankBoard } from './components/LandbankBoard'
 import { OportunidadesView } from './components/OportunidadesView'
 import { useAsync } from './hooks/useApi'
-import { getLot, listBairros, listLots, lotTilesUrl, type LotFilters } from './api/client'
+import {
+  getLot,
+  listBairros,
+  listLots,
+  lotTilesUrl,
+  sairDoAcesso,
+  type LotFilters,
+} from './api/client'
 
 type View = 'explorar' | 'oportunidades' | 'landbank'
 
@@ -63,6 +70,9 @@ export default function App() {
         {view !== 'landbank' && (
           <FiltersBar bairros={bairros.data ?? []} value={filters} onChange={setFilters} />
         )}
+        <button className="sidebar-sair" type="button" onClick={() => void sairDoAcesso()}>
+          Sair
+        </button>
       </aside>
       {view === 'explorar' && (
         <main className="main">

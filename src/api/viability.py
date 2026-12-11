@@ -1,11 +1,12 @@
 """Lógica pura da ficha de viabilidade (sem DB) — o moat, por isso testada.
 
-Em João Pessoa a altura/nº de pavimentos é ESPACIAL (faixa de 500m da orla + IPHAEP +
-barreira do Cabo Branco), não vem da zona. Aqui traduzimos as flags por lote
+Em João Pessoa a altura/nº de pavimentos é ESPACIAL (linha tangente na faixa de 500m da
+orla + IPHAEP + barreira do Cabo Branco), não vem da zona. Aqui traduzimos as flags por lote
 (geo.lote_restricao) num rótulo legível. Ordem = mais restritivo primeiro.
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 
@@ -16,16 +17,23 @@ PAVIMENTOS_PREMISSA_PADRAO = 4    # altura em JP é ESPACIAL; sem a camada carre
 # Premissas do involutivo (valor residual = "quanto pagar"). O incorporador ajusta; defaults
 # transparentes p/ ranquear lotes em massa. Custos abaixo são % do VGV (receita).
 MARGEM_ALVO_PADRAO = 0.20          # lucro mínimo sobre VGV que o terreno precisa deixar
-IMPOSTOS_PCT_PADRAO = 0.06         # RET incorporação afetada (~4%) + extras
+# Taxes: RET on an incorporação with patrimônio de afetação stays 4% of receipts in 2027 (checked
+# 10/12/2026): IRPJ/CSLL 1.92% (Lei 10.931/2004, art. 4º) + IBS/CBS 2.08% (LC 214/2025, art. 485, I,
+# as worded by LC 227/2026; RET option must be in effect before 01/01/2029). +2% buffer for extras.
+IMPOSTOS_PCT_PADRAO = 0.06
 COMERCIALIZACAO_PCT_PADRAO = 0.05  # corretagem + marketing
 INDIRETOS_PCT_PADRAO = 0.05        # projetos, legalização, incorporação, admin de obra
-# Custo de obra p/ ranquear lotes SEM custo informado. Base: CUB-PB R-8 Padrão Normal =
-# R$ 1.692,01/m² (tabela oficial Sinduscon-JP, NBR 12.721:2006, maio/2026). A própria nota da
-# tabela diz que o CUB NÃO inclui: fundação, elevador, instalações (ar-cond...), projetos,
-# remuneração do construtor nem do incorporador. Uplift ~1,6× (BDI/construtor + elevador +
-# fundação + projetos) ≈ R$ 2.700/m². Premissa MAIS sensível do residual → sempre exibida na
-# ficha; o incorporador calibra ao seu caderno de obra. Sanity: terreno/VGV ~15-20% em lote médio.
-CUSTO_OBRA_M2_PADRAO = 2700.0      # R$/m² de área construída (médio padrão verticalizado JP)
+# Construction cost used to rank lots that have no cost of their own. Base: CUB-PB R-8 Normal
+# standard, official Sinduscon-JP table (NBR 12.721:2006), October/2026, issued 05/11/2026:
+# R$ 1,727.12/m² (May/2026 was R$ 1,692.01; November/2026 not published by 10/12/2026).
+# The table's own note says the CUB EXCLUDES foundations, elevators, installations (A/C...),
+# design fees and the builder's and developer's pay. A ~1.6x uplift (builder BDI + elevator +
+# foundations + design) gives ≈ R$ 2,760/m². This is the residual's MOST sensitive assumption,
+# so the lot sheet always shows it and the developer calibrates it to their own cost book.
+# Sanity: land/VGV ~15-20% on an average lot. Update CUB_PB_R8N each month from sindusconjp.com.br.
+CUB_PB_R8N = 1727.12
+UPLIFT_SOBRE_CUB = 1.6
+CUSTO_OBRA_M2_PADRAO = round(CUB_PB_R8N * UPLIFT_SOBRE_CUB, -1)  # R$/m² built area (mid-standard high-rise JP)
 
 # Guarda de plausibilidade: acima disto o "lote" é gleba/ZEPA/área institucional, não lote
 # urbano edificável. Distribuição real de João Pessoa (186 mil lotes): mediana ~223 m², p99
@@ -78,15 +86,30 @@ def aviso_area_grande(area_geom_m2: float | None, sigla: str | None) -> str | No
 # parte, desalinhamento de desenho com o vizinho — não alerta.
 ALERTA_EDIFICADO_PCT = 25.0
 ALERTA_AGUA_PCT = 25.0
+# Preservation strip (APP, Código Florestal, Lei 12.651/2012 art. 4º): the mapped water plus at
+# least 30 m around rivers and lakes, measured by alertas_lotes (the GeoServer's own APP layer is
+# broken since 12/2026). Wide rivers (Paraíba, Sanhauá) have wider strips, so this is a floor.
+# Audit of 10/12/2026: 501 vacant lots above 25%, 318 of them with no other water/river alert.
+ALERTA_APP_PCT = 25.0
 
 
-def tem_alerta(pct_edificado: float | None, pct_agua: float | None, corta_rio: bool | None) -> bool:
-    """True se o lote vago tem sinal de construção, de água ou de rio atravessando."""
+def tem_alerta(
+    pct_edificado: float | None,
+    pct_agua: float | None,
+    corta_rio: bool | None,
+    pct_app: float | None = None,
+) -> bool:
+    """True se o lote vago tem sinal de construção, de água, de rio ou de faixa de preservação."""
     return (
         (pct_edificado or 0.0) > ALERTA_EDIFICADO_PCT
         or (pct_agua or 0.0) > ALERTA_AGUA_PCT
         or bool(corta_rio)
+        or (pct_app or 0.0) > ALERTA_APP_PCT
     )
+
+
+def _milhar(valor: float) -> str:
+    return f"{valor:,.0f}".replace(",", ".")
 
 
 def avisos_alerta(
@@ -94,6 +117,8 @@ def avisos_alerta(
     n_edificacoes: int | None,
     pct_agua: float | None,
     corta_rio: bool | None,
+    pct_app: float | None = None,
+    area_m2: float | None = None,
 ) -> list[str]:
     """Avisos da ficha, em linguagem de incorporador. Vazio se nada dispara."""
     avisos: list[str] = []
@@ -110,11 +135,65 @@ def avisos_alerta(
             f"{pct_agua:.0f}% do lote fica dentro de rio, lagoa ou área alagada mapeada pela "
             "prefeitura — essa parte não é edificável (APP)."
         )
-    if corta_rio:
+    em_app = (pct_app or 0.0) > ALERTA_APP_PCT
+    if em_app:
+        util = (
+            f" Área útil estimada: ~{_milhar(area_m2 * (1 - pct_app / 100))} m² de {_milhar(area_m2)} m²."
+            if area_m2 else ""
+        )
+        avisos.append(
+            f"{pct_app:.0f}% do lote fica na faixa de preservação permanente (APP), somando a água "
+            "mapeada e a faixa mínima de 30 m em volta de rios e lagoas (Código Florestal)."
+            f"{util} Rio largo tem faixa maior: confirme com o levantamento."
+        )
+    if corta_rio and not em_app:  # the APP notice already measures what the river takes
         avisos.append(
             "Um curso d'água atravessa o lote: a faixa de APP ao longo dele reduz a área útil."
         )
     return avisos
+
+
+# Orla height rule in force since the MPPB × Prefeitura TAC of 09/12/2026: Decreto 9.718/2021,
+# art. 54 §2º + LC 164/2024 art. 176 §2º. The height starts at 12.90 m at the start of the 500 m
+# strip and rises in a straight line (the "linha tangente") to at most 35.00 m at its end; the
+# last floor counts when the line passes more than half of its pé-direito. It replaces the 9
+# fixed-height bands of LUOS art. 62, struck down by the TJPB (ADI 0815914-43.2024.8.15.0000).
+# The strip's official start mark comes from each project's georeferenced survey (TAC §3); we
+# measure from the sea edge of the Filipeia strip layer, so the height is an estimate.
+ORLA_ALTURA_INICIO_M = 12.90
+ORLA_ALTURA_FIM_M = 35.00
+ORLA_FAIXA_M = 500.0
+PE_DIREITO_M = 3.0  # floor-to-floor height assumed to turn metres into floors
+
+
+def altura_max_orla_m(dist_inicio_faixa_m: float) -> float:
+    """Max height (m) on the tangent line at a distance from the start of the 500 m strip."""
+    d = min(max(dist_inicio_faixa_m, 0.0), ORLA_FAIXA_M)
+    return ORLA_ALTURA_INICIO_M + (ORLA_ALTURA_FIM_M - ORLA_ALTURA_INICIO_M) * d / ORLA_FAIXA_M
+
+
+def pavimentos_max(altura_m: float, pe_direito_m: float = PE_DIREITO_M) -> int:
+    """Floors under a height cap; the last one counts if the cap passes MORE than half of it.
+
+    Floor k spans [(k−1)·pd, k·pd] and is allowed iff altura > (k−1)·pd + pd/2,
+    i.e. k < altura/pd + 1/2 → the largest such integer.
+    """
+    return max(math.ceil(altura_m / pe_direito_m + 0.5) - 1, 0)
+
+
+def pavimentos_do_lote(pavimentos_max_orla: int | None) -> tuple[int, str]:
+    """Floors used in the VGV and where they come from: ("orla" | "premissa").
+
+    Inside the orla strip the tangent line gives the legal maximum, so the VGV uses it
+    (Gabriel's call, 10/12/2026). Elsewhere height is not modelled per lot yet → the premise.
+    """
+    if pavimentos_max_orla is not None and pavimentos_max_orla >= 1:
+        return pavimentos_max_orla, "orla"
+    return PAVIMENTOS_PREMISSA_PADRAO, "premissa"
+
+
+def _m(valor: float) -> str:
+    return f"{valor:.1f}".replace(".", ",")
 
 
 def altura_label(
@@ -122,14 +201,29 @@ def altura_label(
     em_centro_historico: bool,
     em_barreira: bool,
     altura_livre: bool | None,
+    dist_orla_m: float | None = None,
 ) -> str:
-    """Rótulo humano da restrição de altura do lote."""
+    """Rótulo humano da restrição de altura do lote.
+
+    `faixa_orla` only says the lot is inside the 500 m strip; the 9-band label it carries is
+    the struck-down LUOS art. 62 rule, so it is not shown. `dist_orla_m` = distance from the
+    lot's point nearest the sea to the start of the strip (the most restrictive point).
+    """
     if em_centro_historico:
         return "Restrito — IPHAEP (centro histórico)"
     if em_barreira:
         return "Restrito — barreira do Cabo Branco"
     if faixa_orla:
-        return f"Faixa da orla ({faixa_orla}) — altura escalonada"
+        if dist_orla_m is None:
+            return (
+                "Orla — linha tangente de 12,90 m (início da faixa de 500 m) a 35 m "
+                "(fim), TAC de 09/12/2026"
+            )
+        h = altura_max_orla_m(dist_orla_m)
+        return (
+            f"Orla — até {_m(h)} m (~{pavimentos_max(h)} pavimentos) pela linha tangente "
+            "no ponto do lote mais perto do mar (TAC de 09/12/2026; estimativa)"
+        )
     if altura_livre:
         return "Livre — limitada pelos recuos"
     return "A confirmar"

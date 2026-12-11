@@ -65,10 +65,45 @@ def _poligonal(geom: shapely.Geometry | None) -> shapely.Geometry | None:
     return shapely.MultiPolygon([geom]) if geom.geom_type == "Polygon" else geom
 
 
-def normalizar(bruto: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
-    """Colunas do Filipeia (CODI_CART, DESC_LOGR, TIPO_IMOVE) → inscricao/logradouro/tipo."""
+def tem_atributos(bruto: pd.DataFrame) -> bool:
+    """True se a camada traz logradouro e tipo. O arquivo do portal de 10/2026
+    (lotesMerge_20261002) passou a vir só com CODICART, AREA_M2, PERIMETRO e a geometria."""
+    return {"desc_logr", "tipo_imove"} <= {c.lower() for c in bruto.columns}
+
+
+def completar_atributos(inscricoes: pd.Series, *fontes: pd.DataFrame) -> pd.DataFrame:
+    """Logradouro e tipo por inscrição, da 1ª fonte que tiver a inscrição (ordem = prioridade).
+
+    Cada fonte tem colunas inscricao/logradouro/tipo; inscrição repetida numa fonte usa a 1ª
+    linha. Inscrição que nenhuma fonte conhece fica com logradouro/tipo nulos: sem tipo, o lote
+    não entra na lista de vagos (melhor do que chutar).
+    """
+    out = pd.DataFrame(
+        {"logradouro": pd.Series(pd.NA, index=inscricoes.index, dtype="string"),
+         "tipo": pd.Series(pd.NA, index=inscricoes.index, dtype="string")}
+    )
+    falta = pd.Series(True, index=inscricoes.index)
+    for fonte in fontes:
+        f = fonte.dropna(subset=["inscricao"]).drop_duplicates("inscricao").set_index("inscricao")
+        achou = falta & inscricoes.isin(f.index)
+        chaves = inscricoes[achou]
+        for col in ("logradouro", "tipo"):
+            out.loc[achou, col] = f[col].reindex(chaves).astype("string").values
+        falta &= ~achou
+    return out
+
+
+def normalizar(bruto: gpd.GeoDataFrame, atributos: tuple[pd.DataFrame, ...] = ()) -> gpd.GeoDataFrame:
+    """Colunas do Filipeia (CODI_CART, DESC_LOGR, TIPO_IMOVE) → inscricao/logradouro/tipo.
+
+    Camada só com a geometria (CODICART, formato do portal desde 10/2026): logradouro e tipo
+    vêm de `atributos` (ver `completar_atributos`), por inscrição.
+    """
     cols = {c.lower(): c for c in bruto.columns}
-    faltando = {"codi_cart", "desc_logr", "tipo_imove"} - cols.keys()
+    if "codi_cart" not in cols and "codicart" in cols:
+        cols["codi_cart"] = cols["codicart"]
+    exigidas = {"codi_cart"} if atributos else {"codi_cart", "desc_logr", "tipo_imove"}
+    faltando = exigidas - cols.keys()
     if faltando:
         raise ValueError(f"camada de lotes sem as colunas {sorted(faltando)}; tem {list(bruto.columns)}")
     if bruto.crs is None:
@@ -78,11 +113,18 @@ def normalizar(bruto: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         s = bruto[cols[col]].astype("string").str.strip()
         return s.mask(s == "")
 
+    inscricao = _txt("codi_cart")
+    if tem_atributos(bruto):
+        logradouro, tipo = _txt("desc_logr"), _txt("tipo_imove")
+    else:
+        compl = completar_atributos(inscricao, *atributos)
+        logradouro, tipo = compl["logradouro"], compl["tipo"]
+
     out = gpd.GeoDataFrame(
         {
-            "inscricao": _txt("codi_cart"),
-            "logradouro": _txt("desc_logr"),
-            "tipo": _txt("tipo_imove").str.upper(),
+            "inscricao": inscricao,
+            "logradouro": logradouro,
+            "tipo": tipo.str.upper(),
         },
         geometry=bruto.geometry.values,
         crs=bruto.crs,
@@ -240,6 +282,19 @@ WHERE l.id = ANY(CAST(:ids AS bigint[]))
 GROUP BY l.id
 """  # mesma regra de sql/altura.sql, restrita aos lotes tocados
 
+_SQL_DIST_ORLA = """
+WITH f1 AS (SELECT ST_Union(geom) AS g FROM geo.restricao_altura
+            WHERE tipo = 'faixa_orla' AND rotulo LIKE '1%'),
+     f2 AS (SELECT ST_Union(geom) AS g FROM geo.restricao_altura
+            WHERE tipo = 'faixa_orla' AND rotulo LIKE '2%'),
+     inicio AS (SELECT ST_Difference(ST_Boundary(f1.g), ST_Buffer(f2.g, 1.0)) AS g FROM f1, f2)
+UPDATE geo.lote_restricao r
+SET dist_orla_m = ST_Distance(l.geom, inicio.g)
+FROM geo.lotes l, inicio
+WHERE l.id = r.lote_id AND r.faixa_orla IS NOT NULL
+  AND r.lote_id = ANY(CAST(:ids AS bigint[]))
+"""  # same orla tangent-line rule as sql/altura.sql, restricted to the touched lots
+
 
 def _recalcular_derivados(conn: Connection, ids: list[int]) -> None:
     if not ids:
@@ -249,6 +304,7 @@ def _recalcular_derivados(conn: Connection, ids: list[int]) -> None:
     conn.execute(text(_SQL_ZONA), p)
     conn.execute(text("DELETE FROM geo.lote_restricao WHERE lote_id = ANY(CAST(:ids AS bigint[]))"), p)
     conn.execute(text(_SQL_RESTRICAO), p)
+    conn.execute(text(_SQL_DIST_ORLA), p)
 
 
 def aplicar(engine: Engine, novo: gpd.GeoDataFrame, diff: Diff, fonte: str, forcado: bool) -> None:
@@ -337,11 +393,24 @@ def main() -> None:
 
     nome_fonte = f"zip:{args.zip.name}" if args.zip else "wfs"
     print(f"lendo {nome_fonte} …")
-    novo = normalizar(ler_zip(args.zip) if args.zip else ler_wfs())
-    novo = atribuir_bairro(novo, gpd.read_file(args.bairros))
-
+    bruto = ler_zip(args.zip) if args.zip else ler_wfs()
     engine = get_engine()
     atual = ler_atual(engine)
+    if tem_atributos(bruto):
+        novo = normalizar(bruto)
+    else:
+        # Portal sem logradouro/tipo: geometria e inscrição do arquivo; atributos da camada
+        # pública (mais nova que a base) e, na falta, do que já está no banco.
+        print("arquivo sem logradouro/tipo: completando pela camada WFS e, na falta, pela base atual …")
+        wfs = normalizar(ler_wfs())
+        novo = normalizar(bruto, atributos=(wfs, atual))
+        nomes = ("WFS", "base atual")
+        origem = pd.Series("nenhuma", index=novo.index)
+        for nome, fonte in reversed(list(zip(nomes, (wfs, atual)))):
+            origem[novo["inscricao"].isin(set(fonte["inscricao"].dropna()))] = nome
+        print("  atributos por origem:", origem.value_counts().to_dict())
+    novo = atribuir_bairro(novo, gpd.read_file(args.bairros))
+
     diff = calcular_diff(atual, novo)
     print(resumo(diff, novo, len(atual)))
 

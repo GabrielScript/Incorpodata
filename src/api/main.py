@@ -12,8 +12,11 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from src.api import access
+from src.api.access import router as access_router
 from src.api.auth import router as auth_router
 from src.api.landbank import router as landbank_router
 from src.api.lots import router as lots_router
@@ -35,6 +38,20 @@ app.add_middleware(
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
+# Shared access password (src/api/access.py). Registered BEFORE security_headers: Starlette
+# puts the last-registered middleware outermost, so security_headers wraps this one and the
+# 401 still carries the security headers. Preflight OPTIONS passes through.
+@app.middleware("http")
+async def access_gate(request: Request, call_next):
+    if (
+        request.method != "OPTIONS"
+        and access.caminho_travado(request.url.path)
+        and not access.liberado(request)
+    ):
+        return JSONResponse({"detail": "Senha de acesso necessária."}, status_code=401)
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     resp = await call_next(request)
@@ -44,6 +61,7 @@ async def security_headers(request: Request, call_next):
     return resp
 
 
+app.include_router(access_router)
 app.include_router(lots_router)
 app.include_router(auth_router)
 app.include_router(landbank_router)

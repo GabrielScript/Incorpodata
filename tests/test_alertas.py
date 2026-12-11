@@ -1,10 +1,21 @@
 """Alertas de lote vago: regra (viability) e medição contra as camadas (alertas_lotes)."""
-import geopandas as gpd
 import pytest
 from shapely.geometry import LineString, box
 
-from src.api.viability import ALERTA_AGUA_PCT, ALERTA_EDIFICADO_PCT, avisos_alerta, tem_alerta
-from src.ingest.alertas_lotes import EDIFICACAO_MIN_M2, calcular_alertas
+import geopandas as gpd
+from src.api.viability import (
+    ALERTA_AGUA_PCT,
+    ALERTA_APP_PCT,
+    ALERTA_EDIFICADO_PCT,
+    avisos_alerta,
+    tem_alerta,
+)
+from src.ingest.alertas_lotes import (
+    APP_FAIXA_M,
+    EDIFICACAO_MIN_M2,
+    calcular_alertas,
+    calcular_pct_app,
+)
 
 SRID = 31985
 
@@ -25,6 +36,19 @@ def test_limiares_sao_estritos():
     assert tem_alerta(ALERTA_EDIFICADO_PCT + 0.1, 0, False) is True
     assert tem_alerta(0, ALERTA_AGUA_PCT + 0.1, False) is True
     assert tem_alerta(0, 0, True) is True
+    assert tem_alerta(0, 0, False, ALERTA_APP_PCT) is False
+    assert tem_alerta(0, 0, False, ALERTA_APP_PCT + 0.1) is True
+
+
+def test_aviso_de_app_da_area_util_e_substitui_o_de_rio():
+    (aviso,) = avisos_alerta(0, 0, 0, True, 40.0, 2000.0)
+    assert "40% do lote fica na faixa de preservação permanente (APP)" in aviso
+    assert "Área útil estimada: ~1.200 m² de 2.000 m²" in aviso
+    assert "atravessa o lote" not in aviso  # the APP notice already measures the river's strip
+    # below the threshold the river notice still shows, and no APP notice
+    (rio,) = avisos_alerta(0, 0, 0, True, 10.0, 2000.0)
+    assert "atravessa o lote" in rio
+    assert avisos_alerta(0, 0, 0, False, 80.0, None)[0].count("Área útil") == 0
 
 
 def test_aviso_de_construcao_diz_quanto_e_manda_conferir():
@@ -68,3 +92,20 @@ def test_calcular_alertas_limita_a_100_com_footprint_duplicado():
     al = calcular_alertas(vagos, edif, *longe)
     assert al["pct_edificado"].iloc[0] == 100.0
     assert al["pct_agua"].iloc[0] == 0 and not al["corta_rio"].iloc[0]
+    assert al["pct_app"].iloc[0] == 0
+
+
+def test_faixa_app_soma_agua_e_30_m_em_volta_de_agua_e_rio():
+    assert APP_FAIXA_M == 30.0
+    vagos = _g([
+        box(280, 0, 320, 20),   # river axis at x=260: the strip reaches x=290 → 10 of 40 m = 25%
+        box(100, 0, 120, 20),   # water from x=100 to 110, strip to 140 → whole lot
+        box(0, 0, 20, 20),      # far from both
+    ], id=[1, 2, 3])
+    agua = _g([box(100, 0, 110, 20)])
+    rios = _g([LineString([(260, -50), (260, 50)])])
+    app = calcular_pct_app(vagos, agua, rios).set_index("lote_id")["pct_app"]
+    assert app[1] == pytest.approx(25.0, abs=0.1)
+    assert app[2] == 100.0 and app[3] == 0
+    al = calcular_alertas(vagos, _g([box(900, 900, 950, 950)]), agua, rios).set_index("lote_id")
+    assert al["pct_app"].to_dict() == app.to_dict()

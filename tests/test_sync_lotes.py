@@ -1,5 +1,6 @@
 """Testes da lógica pura do sync do cadastro (sem DB)."""
 import geopandas as gpd
+import pandas as pd
 import pytest
 from shapely.geometry import GeometryCollection, LineString, MultiPolygon, Polygon, box
 
@@ -8,8 +9,10 @@ from src.ingest.sync_lotes import (
     VARIACAO_TOTAL_MAX,
     atribuir_bairro,
     calcular_diff,
+    completar_atributos,
     normalizar,
     resumo,
+    tem_atributos,
     validar,
 )
 
@@ -158,3 +161,46 @@ def test_normalizar_aceita_polygon_simples():
         geometry=[Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])], crs=SRID,
     )
     assert normalizar(bruto).geom_type.tolist() == ["MultiPolygon"]
+
+
+# ───────── formato do portal desde 10/2026 (lotesMerge): só CODICART + geometria ─────────
+
+
+def _fonte(rows: list[tuple[str, str | None, str | None]]) -> pd.DataFrame:
+    return pd.DataFrame(rows, columns=["inscricao", "logradouro", "tipo"])
+
+
+def test_completar_atributos_respeita_a_ordem_das_fontes():
+    insc = pd.Series(["A", "B", "C", "D"])
+    wfs = _fonte([("A", "RUA WFS", "PREDIAL"), ("B", "RUA WFS B", "TERRITORIAL")])
+    base = _fonte([("A", "RUA BASE", "TERRITORIAL"), ("C", "RUA BASE C", "TERRITORIAL")])
+    out = completar_atributos(insc, wfs, base)
+    # A: WFS ganha da base (mais nova); C: só a base tem; D: ninguém tem → nulo, não chuta
+    assert out["tipo"].tolist()[:3] == ["PREDIAL", "TERRITORIAL", "TERRITORIAL"]
+    assert out["logradouro"].tolist()[:3] == ["RUA WFS", "RUA WFS B", "RUA BASE C"]
+    assert out.loc[3].isna().all()
+
+
+def test_completar_atributos_inscricao_repetida_na_fonte_usa_a_primeira():
+    out = completar_atributos(pd.Series(["A"]), _fonte([("A", "R1", "PREDIAL"), ("A", "R2", "TERRITORIAL")]))
+    assert out.iloc[0].tolist() == ["R1", "PREDIAL"]
+
+
+def test_normalizar_formato_sem_atributos_completa_pela_inscricao():
+    bruto = gpd.GeoDataFrame(
+        {"codicart": ["011450183", "099999999", None], "area_m2": [100.0, 100.0, 100.0]},
+        geometry=[box(0, 0, 10, 10), box(10, 0, 20, 10), box(20, 0, 30, 10)],
+        crs=SRID,
+    )
+    assert not tem_atributos(bruto)
+    out = normalizar(bruto, atributos=(_fonte([("011450183", "TERTULIANO CASTRO", "territorial")]),))
+    assert out["inscricao"].tolist() == ["011450183", "099999999"]  # sem inscrição cai fora
+    assert out["tipo"].tolist()[0] == "TERRITORIAL"
+    assert out["logradouro"].tolist()[0] == "TERTULIANO CASTRO"
+    assert pd.isna(out["tipo"].iloc[1])  # lote que nenhuma fonte conhece fica sem tipo
+
+
+def test_normalizar_formato_sem_atributos_e_sem_fontes_falha_alto():
+    bruto = gpd.GeoDataFrame({"codicart": ["1"]}, geometry=[box(0, 0, 1, 1)], crs=SRID)
+    with pytest.raises(ValueError, match="desc_logr"):
+        normalizar(bruto)

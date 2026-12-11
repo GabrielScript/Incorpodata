@@ -24,6 +24,10 @@ class Restricao(BaseModel):
     em_barreira: bool = False
     altura_livre: bool | None = None
     altura_label: str
+    # Orla tangent line (TAC 09/12/2026): only for lots inside the 500 m strip.
+    dist_orla_m: float | None = None      # from the lot's point nearest the sea to the strip start
+    altura_max_m: float | None = None     # tangent-line height at that point
+    pavimentos_max: int | None = None     # floors under it (last one if > half its pé-direito)
 
 
 class Listing(BaseModel):
@@ -43,7 +47,8 @@ class VGV(BaseModel):
     n_comps: int                   # tamanho da amostra (robustez da mediana)
     fonte_preco: str = "bairro"    # 'raio' (micro-localização) | 'bairro' (fallback)
     eficiencia: float              # premissa: área privativa ÷ construída
-    pavimentos: int                # premissa (altura em JP é espacial, ainda não por lote)
+    pavimentos: int                # orla: max by the tangent line; elsewhere the premise
+    pavimentos_fonte: str = "premissa"  # 'orla' (TAC 09/12/2026) | 'premissa'
     area_projecao_m2: float        # TO_máx × área do lote (footprint)
     area_privativa_pavto_m2: float
     vgv_por_pavimento: float       # headline sólido (independe de altura)

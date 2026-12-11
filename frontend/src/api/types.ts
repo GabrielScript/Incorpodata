@@ -19,6 +19,10 @@ export interface Restricao {
   em_barreira: boolean
   altura_livre?: boolean | null
   altura_label: string
+  // Orla tangent line (TAC 09/12/2026): only for lots inside the 500 m strip.
+  dist_orla_m?: number | null
+  altura_max_m?: number | null
+  pavimentos_max?: number | null
 }
 
 export interface Listing {
@@ -37,6 +41,7 @@ export interface VGV {
   fonte_preco: string // 'raio' | 'bairro'
   eficiencia: number
   pavimentos: number
+  pavimentos_fonte?: 'orla' | 'premissa'
   area_projecao_m2: number
   area_privativa_pavto_m2: number
   vgv_por_pavimento: number

@@ -11,7 +11,8 @@ import type {
 
 // Dois basemaps SEM chave, alternáveis: Esri World Street Map (ruas) e Esri World Imagery
 // (satélite). O satélite mostra o terreno real visto de cima, com o polígono do lote por cima —
-// dá pra ver se está vago, o que há nele e a vizinhança. Satélite começa oculto.
+// dá pra ver se está vago, o que há nele e a vizinhança. The street map is the default again
+// (Gabriel, 10/12/2026; satellite was the default for a day); o basemap escondido fica com visibility 'none' e não baixa tiles.
 // CARTO Positron saiu em 09/2026: basemaps.cartocdn.com passou a exigir chave e devolve HTTP 200
 // com um PNG "API KEY REQUIRED" em todo tile (não dá erro — só pinta o aviso no mapa).
 const STYLE: StyleSpecification = {
@@ -35,7 +36,7 @@ const STYLE: StyleSpecification = {
       // Em JP o World_Imagery tem tile real até z19; de z20 pra cima devolve HTTP 200 com o
       // placeholder cinza "Map data not yet available" (mapa todo cinza no zoom alto).
       maxzoom: 19,
-      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+      attribution: 'Imagery © Esri, Vantor, Earthstar Geographics',
     },
   },
   layers: [
@@ -46,7 +47,7 @@ const STYLE: StyleSpecification = {
 
 // Cor do lote: vago (o alvo) mais escuro que construído. O recorte hoje é sempre só vagos, mas
 // a expressão segue valendo se a API devolver construídos. Vago com alerta (construção, água,
-// rio ou gleba — src/api/lots.py `_ALERTA_SQL`) em âmbar: o motivo está na ficha.
+// rio, faixa de preservação ou gleba — src/api/lots.py `_ALERTA_SQL`) em âmbar: o motivo está na ficha.
 const VAGO: ExpressionSpecification = ['==', ['get', 'tipo'], 'TERRITORIAL']
 const ALERTA: ExpressionSpecification = ['boolean', ['get', 'alerta'], false]
 const SELECIONADO: ExpressionSpecification = ['boolean', ['feature-state', 'selected'], false]
@@ -80,6 +81,18 @@ const LINE_COLOR_MAP: ExpressionSpecification = [
 const LINE_COLOR_SAT: ExpressionSpecification = ['case', ALERTA, '#f5b041', '#ffffff']
 const LINE_WIDTH_MAP: ExpressionSpecification = ['case', SELECIONADO, 2.5, ALERTA, 1, 0.5]
 const LINE_WIDTH_SAT: ExpressionSpecification = ['case', SELECIONADO, 3, 1.2]
+
+/** Liga o basemap escolhido e ajusta o polígono do lote a ele. Chamado no `load` (estado
+ *  inicial) e no toggle: o efeito do toggle não roda antes de o mapa ficar pronto. */
+function aplicaBasemap(m: MLMap, satellite: boolean) {
+  m.setLayoutProperty('esri', 'visibility', satellite ? 'visible' : 'none')
+  m.setLayoutProperty('ruas', 'visibility', satellite ? 'none' : 'visible')
+  for (const { source } of FONTES) {
+    m.setPaintProperty(`${source}-fill`, 'fill-opacity', satellite ? FILL_SAT : FILL_MAP)
+    m.setPaintProperty(`${source}-line`, 'line-color', satellite ? LINE_COLOR_SAT : LINE_COLOR_MAP)
+    m.setPaintProperty(`${source}-line`, 'line-width', satellite ? LINE_WIDTH_SAT : LINE_WIDTH_MAP)
+  }
+}
 
 // Duas fontes de polígono de lote, com as mesmas camadas: abaixo do z13, o GeoJSON da lista
 // (como antes); do z13 pra cima, os tiles vetoriais da API — a cidade inteira, sem o teto de
@@ -125,6 +138,7 @@ export function MapView({ data, tilesUrl, selectedId, selectedCenter, onSelect }
   const selIdRef = useRef(selectedId)
   const centerRef = useRef(selectedCenter)
   const [satellite, setSatellite] = useState(false)
+  const satelliteRef = useRef(satellite)
   // Legenda só com o que existe no recorte (fixa em "Vago" mentia com construídos na tela).
   const legenda = useMemo(() => {
     const l = { vago: false, construido: false, alerta: false }
@@ -142,6 +156,7 @@ export function MapView({ data, tilesUrl, selectedId, selectedCenter, onSelect }
     tilesUrlRef.current = tilesUrl
     selIdRef.current = selectedId
     centerRef.current = selectedCenter
+    satelliteRef.current = satellite
   })
 
   // Destaque do lote selecionado nas duas fontes (feature-state; sobrevive a setData/setTiles).
@@ -200,6 +215,7 @@ export function MapView({ data, tilesUrl, selectedId, selectedCenter, onSelect }
         maxzoom: TILE_MAX_ZOOM,
       })
       for (const f of FONTES) addLotLayers(m, f)
+      aplicaBasemap(m, satelliteRef.current)
       readyRef.current = true
       const src = m.getSource('lots') as GeoJSONSource | undefined
       const data = dataRef.current
@@ -282,12 +298,7 @@ export function MapView({ data, tilesUrl, selectedId, selectedCenter, onSelect }
   useEffect(() => {
     const m = mapRef.current
     if (!m || !readyRef.current) return
-    m.setLayoutProperty('esri', 'visibility', satellite ? 'visible' : 'none')
-    for (const { source } of FONTES) {
-      m.setPaintProperty(`${source}-fill`, 'fill-opacity', satellite ? FILL_SAT : FILL_MAP)
-      m.setPaintProperty(`${source}-line`, 'line-color', satellite ? LINE_COLOR_SAT : LINE_COLOR_MAP)
-      m.setPaintProperty(`${source}-line`, 'line-width', satellite ? LINE_WIDTH_SAT : LINE_WIDTH_MAP)
-    }
+    aplicaBasemap(m, satellite)
   }, [satellite])
 
   return (

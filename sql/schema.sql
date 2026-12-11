@@ -48,8 +48,10 @@ CREATE TABLE IF NOT EXISTS geo.lote_alerta (
   n_edificacoes  integer NOT NULL,        -- edificações com ponto interno no lote
   pct_agua       numeric NOT NULL,        -- % dentro de rio/lagoa/área alagada (MassasDagua)
   corta_rio      boolean NOT NULL,        -- eixo de rio (Rios) atravessa o lote
+  pct_app        numeric NOT NULL DEFAULT 0, -- % in the APP strip: water + 30 m around water and rivers
   calculado_em   timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE geo.lote_alerta ADD COLUMN IF NOT EXISTS pct_app numeric NOT NULL DEFAULT 0;
 
 -- Histórico das atualizações do cadastro (src/ingest/sync_lotes.py --aplicar).
 CREATE TABLE IF NOT EXISTS geo.cadastro_sync (
@@ -107,11 +109,14 @@ CREATE INDEX IF NOT EXISTS idx_restricao_geom ON geo.restricao_altura USING GIST
 
 CREATE TABLE IF NOT EXISTS geo.lote_restricao (
   lote_id             bigint PRIMARY KEY REFERENCES geo.lotes(id) ON DELETE CASCADE,
-  faixa_orla          text,                 -- faixa de escalonamento da orla (1ª..9ª) ou NULL
+  faixa_orla          text,                 -- band of the 500 m orla strip (1ª..9ª) or NULL; only membership is used
   em_centro_historico boolean DEFAULT false,
   em_barreira         boolean DEFAULT false,
-  altura_livre        boolean               -- sem restrição espacial → vertical limitada só por recuos
+  altura_livre        boolean,              -- sem restrição espacial → vertical limitada só por recuos
+  dist_orla_m         double precision      -- m from the lot's point nearest the sea to the strip's start (tangent line)
 );
+-- Existing databases (column added 2026-12-10 for the orla tangent line, TAC of 09/12/2026).
+ALTER TABLE geo.lote_restricao ADD COLUMN IF NOT EXISTS dist_orla_m double precision;
 
 -- ───────────────────────── Anúncios (efêmero, gatilho de demanda) ─────────────────────────
 -- LGPD: NÃO estocar telefone do vendedor para revenda. Guardamos a URL (ponteiro) e

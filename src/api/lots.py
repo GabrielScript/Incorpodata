@@ -25,10 +25,12 @@ from src.api.schemas import (
 )
 from src.api.viability import (
     ALERTA_AGUA_PCT,
+    ALERTA_APP_PCT,
     ALERTA_EDIFICADO_PCT,
     AREA_LOTE_SUSPEITA_M2,
     PrecoStats,
     altura_label,
+    altura_max_orla_m,
     aviso_area_grande,
     avisos_alerta,
     escolher_preco_ref,
@@ -36,6 +38,8 @@ from src.api.viability import (
     estimar_vgv,
     geometria_suspeita,
     incorpo_score,
+    pavimentos_do_lote,
+    pavimentos_max,
 )
 
 router = APIRouter(prefix="/api", tags=["lots"])
@@ -94,17 +98,20 @@ _LOTES_FILTRADOS = """
 """
 
 # Lote vago com alerta (precisa de `la` = geo.lote_alerta e `l` no FROM): sinal de construção,
-# de água ou de rio (mesma regra de viability.tem_alerta) ou gleba (viability.geometria_suspeita).
+# de água, de rio, de faixa de preservação (mesma regra de viability.tem_alerta) ou gleba
+# (viability.geometria_suspeita).
 # No SQL p/ os tiles e o ranking usarem sem trazer as linhas pro Python.
 _ALERTA_SQL = """(
     COALESCE(la.pct_edificado, 0) > :alerta_edif_pct
     OR COALESCE(la.pct_agua, 0) > :alerta_agua_pct
     OR COALESCE(la.corta_rio, false)
+    OR COALESCE(la.pct_app, 0) > :alerta_app_pct
     OR COALESCE(l.area_geom_m2, 0) > :area_suspeita
 )"""
 _ALERTA_PARAMS: dict[str, object] = {
     "alerta_edif_pct": ALERTA_EDIFICADO_PCT,
     "alerta_agua_pct": ALERTA_AGUA_PCT,
+    "alerta_app_pct": ALERTA_APP_PCT,
     "area_suspeita": AREA_LOTE_SUSPEITA_M2,
 }
 
@@ -255,7 +262,8 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
                p.recuo_frontal_m, p.recuo_lateral, p.recuo_fundo, p.usos_obs,
                lz.area_projecao_max_m2, lz.area_permeavel_min_m2,
                lr.faixa_orla, lr.em_centro_historico, lr.em_barreira, lr.altura_livre,
-               la.pct_edificado, la.n_edificacoes, la.pct_agua, la.corta_rio
+               lr.dist_orla_m,
+               la.pct_edificado, la.n_edificacoes, la.pct_agua, la.corta_rio, la.pct_app
         FROM geo.lotes l
         LEFT JOIN geo.lote_zona lz ON lz.lote_id = l.id
         LEFT JOIN zoning.parametros p
@@ -302,12 +310,22 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
 
     em_ch = bool(row["em_centro_historico"]) if row["em_centro_historico"] is not None else False
     em_bar = bool(row["em_barreira"]) if row["em_barreira"] is not None else False
+    # Orla: height on the tangent line (TAC 09/12/2026) at the lot's point nearest the sea.
+    # IPHAEP/barreira win over the orla (same order as altura_label).
+    dist_orla = _f(row["dist_orla_m"]) if row["faixa_orla"] else None
+    altura_orla = (
+        altura_max_orla_m(dist_orla)
+        if dist_orla is not None and not em_ch and not em_bar else None
+    )
     restricao = Restricao(
         faixa_orla=row["faixa_orla"],
         em_centro_historico=em_ch,
         em_barreira=em_bar,
         altura_livre=row["altura_livre"],
-        altura_label=altura_label(row["faixa_orla"], em_ch, em_bar, row["altura_livre"]),
+        altura_label=altura_label(row["faixa_orla"], em_ch, em_bar, row["altura_livre"], dist_orla),
+        dist_orla_m=dist_orla,
+        altura_max_m=round(altura_orla, 2) if altura_orla is not None else None,
+        pavimentos_max=pavimentos_max(altura_orla) if altura_orla is not None else None,
     )
 
     listing = None
@@ -381,8 +399,10 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
 
     ref = escolher_preco_ref(raio_stats, bairro_stats)
     if ref is not None and row["area_projecao_max_m2"] is not None and not suspeita:
+        # Orla: the tangent line's max floors; elsewhere the premise (height not modelled yet).
+        pavimentos, pavimentos_fonte = pavimentos_do_lote(restricao.pavimentos_max)
         est = estimar_vgv(
-            _f(row["area_projecao_max_m2"]), ref.preco_m2,
+            _f(row["area_projecao_max_m2"]), ref.preco_m2, pavimentos=pavimentos,
             preco_m2_q1=ref.q1, preco_m2_q3=ref.q3,
         )
         if est is not None:
@@ -399,6 +419,7 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
                 fonte_preco=ref.fonte,
                 eficiencia=est.eficiencia,
                 pavimentos=est.pavimentos,
+                pavimentos_fonte=pavimentos_fonte,
                 area_projecao_m2=est.area_projecao_m2,
                 area_privativa_pavto_m2=est.area_privativa_pavto_m2,
                 vgv_por_pavimento=est.vgv_por_pavimento,
@@ -412,7 +433,12 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
                 premissas=(
                     f"R$/m² = mediana de {ref.n} {origem} (faixa Q1–Q3); "
                     f"eficiência {est.eficiencia:.0%}; {est.pavimentos} pavimentos "
-                    f"(premissa — altura é espacial em JP). VGV preliminar."
+                    + (
+                        "(máximo pela linha tangente da orla, TAC de 09/12/2026). "
+                        if pavimentos_fonte == "orla"
+                        else "(premissa — altura é espacial em JP). "
+                    )
+                    + "VGV preliminar."
                 ),
             )
 
@@ -483,7 +509,8 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
         geometria_suspeita=suspeita,
         geometria_aviso=geometria_aviso,
         alertas=avisos_alerta(
-            _f(row["pct_edificado"]), row["n_edificacoes"], _f(row["pct_agua"]), row["corta_rio"]
+            _f(row["pct_edificado"]), row["n_edificacoes"], _f(row["pct_agua"]), row["corta_rio"],
+            _f(row["pct_app"]), _f(row["area_geom_m2"]),
         ),
         centroid=centroid,
         viability=viability,

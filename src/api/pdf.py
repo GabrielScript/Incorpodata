@@ -20,7 +20,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from src.api.schemas import LotFicha
+from src.api.schemas import LotFicha, Restricao
 
 _INK = colors.HexColor("#0f172a")
 _MUTED = colors.HexColor("#64748b")
@@ -43,6 +43,16 @@ def _m2(v: float | None) -> str:
 
 def _pct(v: float | None) -> str:
     return "—" if v is None else f"{v:,.0f}".replace(",", ".") + "%"
+
+
+def _orla(r: Restricao) -> str:
+    """Orla row: the tangent-line height (TAC 09/12/2026) or "não" outside the 500 m strip."""
+    if not r.faixa_orla:
+        return "não"
+    if r.altura_max_m is None:
+        return "sim (12,90 m no início da faixa até 35 m no fim)"
+    altura = f"{r.altura_max_m:.1f}".replace(".", ",")
+    return f"até {altura} m (~{r.pavimentos_max} pavimentos), estimativa"
 
 
 def _styles() -> dict[str, ParagraphStyle]:
@@ -124,7 +134,8 @@ def build_ficha_pdf(ficha: LotFicha) -> bytes:
             [[Paragraph(_brl(v.vgv_por_pavimento), s["vgvbig"]),
               Paragraph(_brl(v.vgv_total), s["vgvbig"])],
              [Paragraph("VGV por pavimento (independe de altura)", s["vgvk"]),
-              Paragraph(f"VGV total — premissa {v.pavimentos} pavimentos", s["vgvk"])]],
+              Paragraph(f"VGV total — {v.pavimentos} pavimentos "
+                        + ("(máx. da orla)" if v.pavimentos_fonte == "orla" else "(premissa)"), s["vgvk"])]],
             colWidths=[80 * mm, 80 * mm],
         )
         head.setStyle(TableStyle([
@@ -215,7 +226,7 @@ def build_ficha_pdf(ficha: LotFicha) -> bytes:
     flow.append(Paragraph("Altura e terreno", s["section"]))
     rows = [
         ("Altura permitida", ficha.restricao.altura_label),
-        ("Faixa da orla", ficha.restricao.faixa_orla or "não"),
+        ("Orla (linha tangente, TAC 09/12/2026)", _orla(ficha.restricao)),
         ("IPHAEP (centro histórico)", "sim" if ficha.restricao.em_centro_historico else "não"),
         ("Área (cadastro)", _m2(ficha.area_cad_m2)),
         ("Área (geometria)", _m2(ficha.area_geom_m2)),

@@ -1,4 +1,6 @@
 """Testes da lógica pura de viabilidade (sem DB)."""
+import pytest
+
 from src.api.viability import (
     APROV_VGV_M2_HIGH,
     APROV_VGV_M2_LOW,
@@ -13,12 +15,15 @@ from src.api.viability import (
     SCORE_TERRENO_PCT_FULL,
     PrecoStats,
     altura_label,
+    altura_max_orla_m,
     aviso_area_grande,
     escolher_preco_ref,
     estimar_residual,
     estimar_vgv,
     geometria_suspeita,
     incorpo_score,
+    pavimentos_do_lote,
+    pavimentos_max,
 )
 
 # Lote "no meio de todas as âncoras": cada eixo cai em 0,5 por construção, qualquer que seja a
@@ -55,6 +60,47 @@ def test_barreira():
 
 def test_faixa_orla():
     assert "orla" in altura_label("3ª", False, False, False).lower()
+
+
+# ───────── orla: tangent line (TAC 09/12/2026 + Decreto 9.718/2021, art. 54 §2º) ─────────
+def test_altura_orla_extremos_da_faixa():
+    assert altura_max_orla_m(0) == pytest.approx(12.90)
+    assert altura_max_orla_m(500) == pytest.approx(35.00)
+
+
+def test_altura_orla_linha_reta_no_meio():
+    # 12.90 + 22.10 × 250/500
+    assert altura_max_orla_m(250) == pytest.approx(23.95)
+
+
+def test_altura_orla_fora_da_faixa_satura():
+    assert altura_max_orla_m(-3) == pytest.approx(12.90)
+    assert altura_max_orla_m(620) == pytest.approx(35.00)
+
+
+def test_pavimentos_ultimo_conta_se_linha_passa_da_metade():
+    # pé-direito 3 m: 12.90 m cobre 4 pavimentos inteiros e só 0.90 m do 5º (< metade)
+    assert pavimentos_max(12.90) == 4
+    # 13.60 m passa 1.60 m do 5º (> 1.50 m, metade do pé-direito) → o 5º vale
+    assert pavimentos_max(13.60) == 5
+    # exatamente a metade não basta ("mais da metade")
+    assert pavimentos_max(13.50) == 4
+    assert pavimentos_max(35.00) == 12
+
+
+def test_label_orla_com_distancia_mostra_altura_e_pavimentos():
+    label = altura_label("3ª", False, False, False, dist_orla_m=250)
+    assert "23,9" in label or "24,0" in label
+    assert "8 pavimentos" in label
+    assert "tangente" in label
+    # a regra das 9 faixas (LUOS art. 62) caiu: o rótulo não cita mais a faixa
+    assert "3ª" not in label
+
+
+def test_label_orla_sem_distancia_cita_a_regra():
+    label = altura_label("3ª", False, False, False)
+    assert "12,90" in label and "35" in label
+    assert "3ª" not in label
 
 
 def test_iphaep_mais_restritivo_que_orla():
@@ -382,3 +428,11 @@ def test_score_penalidade_altura_restrita():
     pen = _witness(gap_pct=0.0, em_centro_historico=True)
     assert pen.penalidade_altura is True
     assert abs(pen.total - base.total * 0.70) < 0.01
+
+
+def test_pavimentos_do_lote_orla_usa_a_tangente():
+    assert pavimentos_do_lote(8) == (8, "orla")
+
+
+def test_pavimentos_do_lote_fora_da_orla_usa_a_premissa():
+    assert pavimentos_do_lote(None) == (PAVIMENTOS_PREMISSA_PADRAO, "premissa")

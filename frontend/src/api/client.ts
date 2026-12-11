@@ -3,12 +3,21 @@ import type { LandbankItem, LotFicha, Oportunidade } from './types'
 
 const BASE = '/api'
 
-// App aberto: quem tem o link acessa tudo, sem login. A API de auth (/api/auth) e o landbank
-// por conta (/api/landbank) seguem no backend, sem uso pelo frontend — voltam se os planos
-// pagos forem ligados.
+// Acesso por senha única (src/api/access.py): a senha certa grava um cookie HttpOnly de 30
+// dias e o navegador o manda sozinho em toda chamada /api — inclusive tiles do mapa e PDF.
+// Sem contas: a API de auth (/api/auth) e o landbank por conta (/api/landbank) seguem no
+// backend, sem uso pelo frontend.
+
+/** Disparado quando a API responde 401 (cookie expirou ou a senha foi trocada). */
+export const ACESSO_EXPIRADO = 'incorpodata:acesso-expirado'
+
+function avisa401(res: Response): void {
+  if (res.status === 401) window.dispatchEvent(new Event(ACESSO_EXPIRADO))
+}
 
 async function json<T>(url: string): Promise<T> {
   const res = await fetch(url)
+  avisa401(res)
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
   return (await res.json()) as T
 }
@@ -16,6 +25,7 @@ async function json<T>(url: string): Promise<T> {
 /** Request que extrai `detail` do erro da API quando houver (ex.: 402 do gate de planos). */
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init)
+  avisa401(res)
   if (res.status === 204) return undefined as T
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`
@@ -28,6 +38,36 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
     throw new Error(detail)
   }
   return (await res.json()) as T
+}
+
+// ───────── acesso (senha única) ─────────
+export const acessoLiberado = async (): Promise<boolean> => {
+  const res = await fetch(`${BASE}/acesso`)
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+  return ((await res.json()) as { liberado: boolean }).liberado
+}
+
+/** Envia a senha. Rejeita com a mensagem da API (senha incorreta, muitas tentativas). */
+export async function entrarComSenha(senha: string): Promise<void> {
+  const res = await fetch(`${BASE}/acesso`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ senha }),
+  })
+  if (res.ok) return
+  let detail = `${res.status} ${res.statusText}`
+  try {
+    const j = (await res.json()) as { detail?: unknown }
+    if (typeof j?.detail === 'string') detail = j.detail
+  } catch {
+    /* corpo não-JSON */
+  }
+  throw new Error(detail)
+}
+
+export async function sairDoAcesso(): Promise<void> {
+  await fetch(`${BASE}/acesso`, { method: 'DELETE' })
+  window.dispatchEvent(new Event(ACESSO_EXPIRADO))
 }
 
 export type LotSort =

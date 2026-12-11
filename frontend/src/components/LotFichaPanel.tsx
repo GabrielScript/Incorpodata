@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import type { LotFicha } from '../api/types'
+import type { LotFicha, Restricao } from '../api/types'
 import { addLandbank, lotPdfUrl } from '../api/client'
 import { GLOSSARY } from '../glossary'
 
@@ -8,6 +8,17 @@ const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 const m2 = (v?: number | null) => (v == null ? '—' : `${nf0.format(v)} m²`)
 const pct = (v?: number | null) => (v == null ? '—' : `${nf0.format(v)}%`)
+const nf1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
+// Orla row: tangent-line height (TAC 09/12/2026) at the lot's point nearest the sea.
+function orlaLabel(r: Restricao): string {
+  if (!r.faixa_orla) return 'não'
+  if (r.altura_max_m == null) return 'sim (12,90 m no início da faixa até 35 m no fim)'
+  return `até ${nf1.format(r.altura_max_m)} m (~${r.pavimentos_max} pavimentos), estimativa`
+}
+
+// Where the VGV floor count comes from: the orla's tangent line or the default premise.
+const pavFonte = (fonte?: string) => (fonte === 'orla' ? 'máx. da orla' : 'premissa')
 
 /** Termo técnico com explicação no hover (tooltip). `k` é a chave do glossário. */
 function Term({ k, label }: { k: string; label?: string }) {
@@ -137,7 +148,7 @@ function Resumo({ lot }: { lot: LotFicha }) {
             </div>
             <div>
               <div className="vgv-big">{brl.format(vgv.vgv_total)}</div>
-              <div className="k">total · {vgv.pavimentos} pav (premissa)</div>
+              <div className="k">total · {vgv.pavimentos} pav ({pavFonte(vgv.pavimentos_fonte)})</div>
             </div>
           </div>
           <div className="vgv-foot">
@@ -261,7 +272,7 @@ function Completo({ lot }: { lot: LotFicha }) {
       <Section title="Zoneamento (LUOS 166/2024)">
         <Row term="Zona" k="Zona" val={v?.sigla ? `${v.sigla}${v.nome_zona ? ` · ${v.nome_zona}` : ''}` : '—'} />
         <Row term="Altura" k="Altura" val={lot.restricao.altura_label} />
-        <Row term="Faixa orla" k="Faixa orla" val={lot.restricao.faixa_orla ?? 'não'} />
+        <Row term="Orla" k="Orla (linha tangente)" val={orlaLabel(lot.restricao)} />
         <Row term="IPHAEP" k="IPHAEP" val={lot.restricao.em_centro_historico ? 'sim' : 'não'} />
       </Section>
 
@@ -283,7 +294,7 @@ function Completo({ lot }: { lot: LotFicha }) {
               val={`${brl.format(lot.vgv.vgv_por_pavimento_min)} – ${brl.format(lot.vgv.vgv_por_pavimento_max)}`}
             />
           )}
-          <Row k={`VGV total (${lot.vgv.pavimentos} pav, premissa)`} val={brl.format(lot.vgv.vgv_total)} />
+          <Row k={`VGV total (${lot.vgv.pavimentos} pav, ${pavFonte(lot.vgv.pavimentos_fonte)})`} val={brl.format(lot.vgv.vgv_total)} />
           <Row
             k={`R$/m² venda (${lot.vgv.fonte_preco === 'raio' ? 'raio do lote' : 'bairro'})`}
             val={

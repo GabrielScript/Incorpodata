@@ -2,6 +2,8 @@
 data/raw/
 data/processed/
 data/sync/
+# Chips da ortofoto, embeddings e pesos do experimento de visão (grandes; ficam locais)
+data/vision/
 *.shp
 *.shx
 *.dbf
@@ -28,6 +30,7 @@ node_modules/
 *.key
 secrets/
 Password.txt
+senha.txt
 
 # Dados brutos grandes (>50MB — GitHub rejeita; ficam locais)
 imoveis_jp.json
@@ -53,3 +56,7 @@ skills-lock.json
 CLAUDE.md
 sessions_state.md
 sessao_*.md
+
+# Local tool output (browser automation snapshots, TypeScript incremental build cache)
+.playwright-mcp/
+*.tsbuildinfo
