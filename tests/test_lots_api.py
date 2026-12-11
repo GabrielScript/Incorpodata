@@ -94,7 +94,12 @@ def test_feature_geojson_valida(api):
 
 
 def test_lista_marca_lote_com_alerta_com_os_limiares_da_viabilidade(api):
-    from src.api.viability import ALERTA_AGUA_PCT, ALERTA_APP_PCT, ALERTA_EDIFICADO_PCT
+    from src.api.viability import (
+        ALERTA_AGUA_PCT,
+        ALERTA_APP_PCT,
+        ALERTA_EDIFICADO_PCT,
+        ALERTA_PROTEGIDA_PCT,
+    )
 
     client, conn = api(11)
     feats = client.get("/api/lots").json()["features"]
@@ -102,6 +107,7 @@ def test_lista_marca_lote_com_alerta_com_os_limiares_da_viabilidade(api):
     assert conn.params["alerta_edif_pct"] == ALERTA_EDIFICADO_PCT
     assert conn.params["alerta_agua_pct"] == ALERTA_AGUA_PCT
     assert conn.params["alerta_app_pct"] == ALERTA_APP_PCT
+    assert conn.params["alerta_protegida_pct"] == ALERTA_PROTEGIDA_PCT
 
 
 def test_anuncios_desligados_por_padrao(api):
@@ -180,3 +186,36 @@ def test_resposta_grande_sai_comprimida(api):
     assert r.headers.get("content-encoding") == "gzip"
     # httpx já descomprime r.content; o header é que prova que saiu comprimido
     assert json.loads(r.content)["type"] == "FeatureCollection"
+
+
+def test_ranking_sorts_every_lot_on_the_same_floor_basis():
+    """Orla lots keep their tangent-line floors in the ficha but not in the ranking order (review 2026-12-11)."""
+    import inspect
+
+    import src.api.lots as lots
+    from src.api.viability import PAVIMENTOS_PREMISSA_PADRAO, residual_para_ranking
+
+    assert residual_para_ranking(1000.0) == 1000.0 * PAVIMENTOS_PREMISSA_PADRAO
+    fonte = inspect.getsource(lots.list_oportunidades)
+    assert "residual_para_ranking(ficha.residual.residual_por_pavimento)" in fonte
+    assert "o.residual_total, reverse" not in fonte
+
+
+def test_sem_alerta_chega_ao_sql_e_padrao_e_mostrar(api):
+    """The UI hides inconsistent lots by default; the API keeps showing them unless asked."""
+    import src.api.lots as lots
+
+    client, conn = api(10)
+    client.get("/api/lots", params={"bairro": ""})
+    assert conn.params["sem_alerta"] is False
+    client.get("/api/lots", params={"bairro": "", "sem_alerta": "true"})
+    assert conn.params["sem_alerta"] is True
+    assert "NOT :sem_alerta OR NOT" in lots._LOTES_FILTRADOS
+
+
+def test_alerta_inclui_cobertura_dl():
+    """Paved yards/parking/sheds and water seen by the DL model count as alerts everywhere."""
+    import src.api.lots as lots
+
+    assert "dl.pct_construido" in lots._ALERTA_SQL and "dl.pct_agua" in lots._ALERTA_SQL
+    assert "geo.lote_cobertura_dl dl" in lots._LOTES_FILTRADOS

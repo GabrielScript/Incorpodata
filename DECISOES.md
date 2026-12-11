@@ -1,0 +1,291 @@
+# DECISOES
+
+Decisions taken in autonomous mode, for Gabriel to review. Newest at the bottom. Numbered so they
+can be cited ("DECISOES 3").
+
+## 2026-12-11: DL land-cover phase (offline, outside the repo)
+
+1. **New CLAUDE.md.** The project CLAUDE.md was replaced by the Portfolio-Optimization one, and
+   Gabriel asked to proceed under it. So: autonomous mode (no questions), decisions logged here,
+   and the mandatory skills loaded (machine-learning-ops-ml-pipeline, mle-workflow,
+   ml-pipeline-workflow, ml-adoption-playbook, pytorch-patterns, python skills). The DL code lives
+   in `D:\IncorpoData\area_util`, outside the repo, so no graphify update was needed. No app, prod
+   or Neon change was made.
+
+2. **Labeling conventions** (also in the header of `dl/2026-12-10/correcoes.yaml`):
+   - pavimento = asphalt, cobblestone or concrete only; dirt roads and tracks = solo-exposto;
+   - pools, blue courts and blue roofs are not water: they go to ignore;
+   - dry grass = vegetacao-rasteira; shrubby capoeira stays as SAM 3 gave it; restinga over
+     sand = vegetacao-rasteira;
+   - anything ambiguous = ignore (255).
+
+3. **Reviewed all 150 chips, not ~100.** Val and test must be clean for an unbiased score. The
+   train errors were systematic (SAM 3 "paved road" took dirt roads, "water" took pools), so
+   leaving them would teach the model the same mistakes. Result: 94 chips got corrections, 56 were
+   already right, none discarded. Operations: 101 `trocar`, 11 `cor`, 5 `sam`, 4 `ignorar`.
+
+4. **Corrections are YAML operations over the auto masks**, which are never edited. `revisao_dl.py
+   aplicar` rebuilds `mascaras_corrigidas/` from them. The Kaggle dataset records the YAML's md5 in
+   `lineage.json`, so every trained model points back to the exact corrections.
+
+5. **`cor` op uses a per-chip Otsu threshold** on box-blurred brightness, to split white sand from
+   vegetation in the unlabeled pixels. A fixed threshold (165) under-labeled the sand; Otsu gave,
+   for example, 150 on loteamento_c20 and 103 on c13.
+
+6. **Unlabeled pixels stay ignored.** About 15% of val and 22% of test pixels have no label. They
+   are the ambiguous ones, so all metrics (computed on labeled pixels only) read optimistic.
+
+7. **How much the review changed the SAM 3 auto masks**, on reviewed-labeled pixels:
+   - val: 89.3% pixel agreement, mIoU 0.84;
+   - test: 95.6% pixel agreement, mIoU 0.73.
+
+   Solo-exposto changed most (IoU auto vs reviewed 0.46 val / 0.66 test), then pavimento (~0.77).
+   This is biased upward, because the reviewed masks start from the auto ones.
+
+8. **Training design** (`area_util/treino_dl.py`, run on a Kaggle GPU):
+   - **Backbone.** Frozen DINOv3 ViT-L/16 `sat493m`. Patch tokens from blocks 5/11/17/23 are
+     extracted once and cached.
+   - **Augmentation.** D4 (rot90 and flips) is applied to the cached feature map, the mask and
+     the image together. This is valid because the heads are local (1x1 plus a few 3x3 convs).
+     Image-space augmentation would need 8x the cached features.
+   - **Loss.** Cross-entropy with ignore_index 255, weighted by 1/sqrt(train class frequency).
+   - **Optimization.** AdamW at lr 1e-3 with a one-cycle schedule, 120 epochs, batch 8. The heads
+     train in fp32: they are tiny, so AMP was not worth the extra complexity.
+   - **Reproducibility.** 3 seeds per experiment, cudnn deterministic. Bilinear-upsample backward
+     on CUDA stays nondeterministic.
+   - **Selection.** The best epoch per run and the best experiment are chosen on val mIoU only.
+     Test is reported for every run but never used to choose.
+   - **Baselines.** `rgb_gbt` (per-pixel gradient boosting on RGB plus local stats, the floor)
+     and `linear` (the standard DINOv3 linear probe).
+   - **Ablations.** `conv_web` (web lvd1689m weights instead of satellite), `conv_hr` (1024 px
+     input, 2 m tokens instead of 4 m) and `conv_hr_rgb` (adds an RGB stem for sharper edges).
+   - **Extra metrics.** A chip-bootstrap 95% CI for test mIoU, and the mean per-chip class-share
+     error in percentage points. The share error is the number the product would use (for
+     example, "% of the lot under tree cover").
+   - **Known gap.** Class `obra` has no pixel in val or test, so it cannot be evaluated.
+
+9. **Skipped the serving, Kubernetes and monitoring phases of the MLOps skill.** This is an
+   offline experiment, and Gabriel does not want new app features without a clear request.
+   Experiment tracking is `metrics.json` plus `lineage.json`, not MLflow.
+
+10. **Kaggle packaging.** A private dataset (`incorpodata-cobertura-jp-seg`: chips, reviewed
+    masks, manifest, classes, lineage) and a private kernel (`incorpodata-cobertura-seg`, which is
+    `treino_dl.py` itself). No `.env` content or credential is packed. The run fails fast if
+    Kaggle gives no GPU.
+
+11. **Training results** (Kaggle T4, ~1 h; seeds 0/1/2; mIoU on labeled pixels):
+
+    | experiment | val mIoU | test mIoU | test mIoU without agua |
+    |---|---|---|---|
+    | rgb_gbt (color only) | 0.554 | 0.467 | 0.557 |
+    | linear (DINOv3 probe) | 0.751 | 0.657 | 0.706 |
+    | conv (sat, 512 px) | 0.784 | 0.620 | 0.708 |
+    | conv_web (web weights, 512 px) | 0.790 | 0.720 | **0.744** |
+    | conv_hr (sat, 1024 px) | **0.802** | 0.585 | 0.702 |
+    | conv_hr_rgb | 0.801 | 0.584 | 0.701 |
+
+    Every DINOv3 head beats the color-only floor by a wide margin. Neither the 1024 px input nor
+    the RGB edge stem helped, and satellite pretraining did not beat the web weights here (sat493m
+    was trained on ~0.6 m imagery; our orthophoto is 0.25 m).
+
+12. **Model choice.** The pre-declared rule (mean val mIoU over all classes) picked `conv_hr`, and
+    `best_head.pt` holds it. But test water is a single ~550 m2 pond (0.1% of test pixels), and
+    that one class swings test mIoU by up to 0.12. Leaving out the rare classes (agua, obra),
+    `conv_web` is best on val as well as on test. So the next iteration and any city-wide
+    inference use `conv_web`. This is a post-hoc change of the selection metric, made on val
+    only, and the test numbers above stay as reported. The conv_web head was not saved; retraining
+    it takes ~5 min on Kaggle.
+
+13. **Error profile** of the selected run (conv_hr seed 0, test):
+    - **Per-chip share error:** total vegetation 3.1 pp (median 1.1), built (buildings +
+      pavement) 1.6 pp, bare soil 4.4 pp, trees alone 8.3 pp.
+    - **Main confusions:** trees vs grass/capoeira, rural dirt tracks predicted as pavement, and
+      the one test pond read as grass.
+    - **Takeaway:** the product number "% of the lot vegetated" is usable; "% under trees" is not
+      yet.
+
+14. **Sentinel-2 change 2021 -> 2026** (Gabriel asked for it after the training;
+    `area_util/mudanca_s2.py`):
+    - **Data.** Dry-season (Sep-Dec) median composites from Earth Search (AWS open mirror of
+      Copernicus Sentinel-2 L2A). No account is needed and the license is free and open. One tile
+      (25MBN) covers every vacant lot.
+    - **rasterio.** Installed into the user's Python 3.12, from PyPI.
+    - **Offset bug, fixed.** The first build applied the baseline >= 04.00 offset twice: Earth
+      Search had already applied it (`earthsearch:boa_offset_applied`), yet raster:bands still
+      lists -0.1, and open water came out at -0.07. The code now skips the offset when that flag
+      is true, and both composites were rebuilt.
+    - **Scope.** Only lots >= 400 m2 get a change flag, since 10 m pixels are too coarse below
+      that.
+
+15. **Sentinel-2 change results.**
+    - **Scenes:** 19 for 2021 and 26 for 2026, tile 25MBN. After the fix, open water reads 0.045
+      (2021) and 0.037 (2026) red reflectance. Median clear looks per pixel are 10 and 15.
+    - **Calibration on the reviewed chips:** vegetation share = 0.205 + 1.060 x NDVI (r 0.77 over
+      145 chips, residual sd 15 pp). NDVI therefore ranks change well but is a rough share
+      estimate.
+    - **Threshold:** max(0.15, 3 x robust sd of pixel dNDVI) = 0.30. That is conservative; median
+      lot dNDVI is -0.01, so there is no year-wide bias.
+    - **Flags:** 476 lots lost vegetation, 1.18 km2 of buildable area (158 of them >= 1000 m2,
+      1.0 km2). Another 34 lots gained vegetation, and 15,155 lots under 400 m2 were not evaluated.
+    - **Where:** losses concentrate in Gramame, Portal do Sol, Altiplano Cabo Branco, Costa do Sol
+      and Barra de Gramame.
+    - **Visual check:** of the 12 largest losses, the sheets show real clearing, earthworks and new
+      street grids.
+    - **Weak sub-flag:** `solo_ou_obra_2026` marks 474 of the 476 losses, so it does not
+      discriminate. Keep only the loss flag.
+    - **Outputs:** `area_util/s2/2026-12-11/` (`relatorio.md`, `mudanca_s2.gpkg` for QGIS,
+      `mudanca_lotes.parquet`, `mapa_delta_ndvi.png`, `conferencia/`). Nothing went into the app.
+
+16. **DL applied to the big vacant lots** (`area_util/cobertura_lotes.py`, `inferir_dl.py`,
+    `cruzar_cobertura.py`).
+    - **Coverage:** 2,571 lots (>= 1000 m2 buildable, plus the 476 S2-loss lots), 4,424 tiles of
+      128 m at 0.25 m on a fixed grid. The tiles came from the WMS at ~2 tiles/s.
+    - **Model:** conv_web, 3-seed ensemble, retrained on Kaggle. Val mIoU 0.80, test 0.73 (7
+      classes); mean tile confidence 0.92.
+    - **Sensors agree:** at the lot level, DL vegetation 2021 vs S2 NDVI 2021 gives r = 0.70, and
+      97% of the S2-loss lots were >= 50% vegetated in the 2021 photo.
+    - **Categories:**
+      - 360 lots had forest cleared since 2021 (99 ha);
+      - 116 lots had scrub cleared;
+      - 840 lots are >= 50% tree canopy and unchanged (1,414 ha), a likely environmental
+        restriction;
+      - 152 lots are >= 50% built or paved already in 2021 (40 ha). The sheets show warehouses,
+        whole housing blocks, a school and a road interchange: cadastre "vacant" is wrong for
+        them.
+    - **Status:** offline only; nothing in the app.
+
+17. **Review 2026-12-11, cadastre.**
+    - **Data found:** the 2026-12-10 sync turned 262 PREDIAL lots into TERRITORIAL from stale
+      WFS attributes; 84% have a mapped building.
+    - **Fixes:**
+      - null attributes fall through per column;
+      - a built lot in the DB stays built when the WFS says vacant (`manter_construidos`);
+      - new trava: built -> vacant flips > 0.5% of the vacant lots.
+    - **Pending OK:** revert SQL in `data/sync/20261211_manter_predial.sql`, **not applied**.
+    - **Alerts:** partial refreshes refuse to run when vacant lots lack a row; the two partial
+      flags are mutually exclusive; the protected-area name now comes from the largest overlap.
+
+18. **Review, listing collector.**
+    - The shrink guard counts land listings and requires at least one.
+    - Its baseline is the last complete, non-empty snapshot.
+    - An empty page is read twice before it counts as the end.
+    - Ids repeated within a page are deduped.
+    - Test and portal-subset runs go to `<tipo>.parcial-HHMMSS.json`.
+    - `ultimo_visto` is the collection time, uses GREATEST, and an old reload cannot revive a
+      listing.
+    - The comps `scraped_at` update is limited to rows this load touched.
+    - `schema.sql` re-creates the 5 anuncios columns the collector writes.
+
+19. **Review, ranking.**
+    - /oportunidades sorts on residual_por_pavimento x premise floors for every lot. The ficha
+      keeps the orla tangent-line floors (Gabriel's call, 10/12).
+    - Left open, needing Gabriel's call:
+      - setbacks growing with height (DE(N)) shrink the floor plate on tall orla lots;
+      - the partial last floor is counted as full (12 floors = 36 m at the strip end vs 35 m);
+      - the SEAV IA cap (no lot is in SEAV today);
+      - the orla start line's lateral caps;
+      - the orla label when IPHAEP or barreira governs.
+
+20. **262-lot correction applied in production** (Gabriel's OK, 2026-12-11, about 16:38 UTC).
+    - **How it was done** (`database-migrations` skill):
+      - a data-only migration pair, `sql/migrations/20261211_manter_predial.{up,down}.sql`, with
+        precondition and postcondition guards in `DO` blocks and an audit row in
+        `geo.cadastro_sync` (id 4);
+      - the prior state backed up to `D:/IncorpoData/backups/20261211/*_262_antes.parquet`;
+      - a dry run of UP then DOWN inside a rolled-back transaction on Neon before the real UP.
+    - **Result:** vacant lots 23,182 -> 22,920, alert rows match, and no vacant lot lacks an
+      alert row.
+    - **To undo:** run the DOWN file in one transaction (`psql -1 -f ...down.sql`). It restores
+      tipo and the alert rows from the backup values.
+    - **Gotcha:** the migration files are run through the DBAPI cursor (or psql), not SQLAlchemy
+      `exec_driver_sql`. The '%' in the comments trips psycopg2's paramstyle.
+
+21. **Local copy of production with PostGIS** (Gabriel asked, 2026-12-11; the infra-postgres skill
+    did not fit).
+    - **Why not that skill:** `clickhousectl` local Postgres uses the stock image, which has no
+      PostGIS, and its Postgres cloud is a paid beta.
+    - **Compose:** `docker-compose.yml` now runs `postgis/postgis:18-3.6` (same major as Neon 18.7 +
+      PostGIS 3.6). It mounts a new volume `pg18` at `/var/lib/postgresql` (18+ layout, per
+      docker-library/postgres) with `mem_limit: 1g`. The old Postgres 16 volume `terraiq_pg` is
+      kept, unmounted.
+    - **Copy tool:** `python -m src.db.copia_local` dumps production read-only (direct host, not
+      the pooler; the URL reaches the container by env var only) into the local database
+      `incorpodata_prod`. The dev database `terraiq` from .env is never touched.
+    - **Gotchas found:**
+      - Neon writes `ALTER ... SET (pg_attver=N)` column options that stock Postgres rejects, so
+        the restore replays SQL without those lines;
+      - `neon_auth` is excluded;
+      - with a custom-format dump, `--no-owner`/`--no-privileges` must be given to pg_restore.
+    - **First copy:** 16 tables, 624,131 rows, identical table by table, about 76 s.
+    - **Next migration:** rehearse it on `incorpodata_prod` instead of a rolled-back transaction
+      on Neon.
+
+22. **Developer metrics on the lot sheet** (Gabriel's /goal, 2026-12-11), checked against his
+    workbook `Viabilidade de incorporação.xlsx` (tabs Premissas, Fluxo, Indicadores).
+    - **Cost side** (`estimar_residual`): construction cost ÷ VGV (workbook reference 40–55%),
+      the break-even sale price per private m² where the residual is zero
+      (`custo / (eficiência × (1 − 16% − margem))`, about R$ 5,391 at the defaults), and the
+      residual with the construction cost at ±10%.
+    - **Budget variance stand-in:** a real budget standard deviation needs the builder's finished
+      jobs, so the sheet shows the ±10% band plus the CUB-PB R8-N drift May→Oct/2026
+      (1,692.01 → 1,727.12, +2.08%, about 5.1% a year compounded).
+    - **User premises:** `GET /api/lots/{id}` and `/pdf` take `custo_obra_m2` (500–20,000),
+      `margem_alvo` (0–0.6) and `eficiencia` (0.3–1); out of range gives 422. The form keeps only
+      the fields the user changed, in localStorage (`incorpodata:premissas`), so an untouched
+      default still follows a CUB update. `/oportunidades` keeps the defaults: the ranking must
+      not depend on one browser's settings.
+    - **Cash flow** (`src/api/fluxo.py`, pure, tested): same timing rules as the workbook. Two
+      deliberate differences:
+      - design/approvals are a % of VGV, not of the construction cost, so the defaults charge
+        the same 16% of VGV as the residual (taxes 6, brokerage 3.5 + marketing 1.5, design 2 +
+        incorporação 3);
+      - the horizon runs to the last cash event instead of stopping at month 60.
+    - **Land in the flow:** the matched listing's asking price when there is one, otherwise the
+      residual. With land at the residual the nominal profit equals margem_alvo × VGV (tested);
+      the flow then shows what that margin earns over time. No positive land price → no flow.
+    - **Default timing premises (to calibrate, shown on the sheet):** launch at month 6, 30-month
+      works, transfer 3 months after delivery, 30% sold at launch and the rest in 24 months,
+      down payment 10%, 20% in instalments, 70% at transfer, hurdle rate 15% a year, no
+      production loan, permuta, outorga or distratos (the module supports the last three).
+    - **What it shows:** at the defaults a Cabo Branco lot (196495) with land at the residual
+      gives IRR 12.3% a year, below the 15% hurdle: a 20% margin over ~39 months is not enough.
+    - **VSO:** the Índice Creci 360° (CRECI-PB, monthly) does publish VSO. João Pessoa Sep/2026
+      = 4.67% (published 25/11/2026; João Pessoa + Cabedelo 4.60%; the 4.97% for Aug/2026 is
+      Cabedelo's, not João Pessoa's). The full report (by neighbourhood, bedrooms, price band)
+      is not linked from the site. The sheet shows it next to the sales premise: at 4.67% a
+      month, 90% of a fresh stock takes ~48 months, so the default pace (everything within 25
+      months of launch) is optimistic. The default was NOT changed: Gabriel's call. Update
+      `VSO_MERCADO_JP` monthly from creci-pb.gov.br.
+    - **Not changed:** the IncorpoScore and the ranking still use the default premises.
+
+23. **Map without inconsistent vacant lots** (Gabriel, 2026-12-11: "lotes corrigidos e quase livre
+    de inconsistências — água, lago, pavimentos, estacionamentos").
+    - **New signal:** the DL land cover of the 2021 orthophoto (DECISOES 16 and the 2,571-lot run)
+      goes into a new table `geo.lote_cobertura_dl` (migration `20261211_cobertura_dl`, additive;
+      loader `python -m src.ingest.cobertura_dl [--aplicar]`, dry run by default, replaces all rows
+      in one transaction). It sees what the city layers miss: paved yards, parking, sheds.
+    - **Alert rule** (`_ALERTA_SQL`, `viability.tem_alerta_dl`): DL built-up (building + pavement)
+      > 25% or DL water > 25%, the same 25% as the city-layer alerts. The lot sheet says "Pátio
+      ou estacionamento" when pavement dominates and skips a notice the city layer already gives.
+    - **Rehearsed on the local prod copy:** 2,569 rows loaded (2 lots had no photo); vacant lots
+      with an alert went 2,881 → 2,957 (+76: 74 built-up/paved, 2 water).
+    - **Map default:** the UI now sends `sem_alerta=true` (checkbox "Ocultar lotes com alerta", on
+      by default), so the map and the list show 19,963 of the 22,920 vacant lots. The API default
+      stays `false` (old clients unchanged). The ranking already excluded alerted lots.
+    - **Limits:** the DL covers only lots ≥ 1,000 m² buildable or with Sentinel-2 vegetation loss;
+      smaller lots rely on the city building layer, which does not map pavement. The photo is
+      from 2021: what was built or paved since then is only caught by the city layer.
+    - **Production order (not applied yet):** after the commit, run the UP file on Neon, then
+      the loader with `--aplicar`, THEN deploy the code (the code joins the table, so it must
+      exist first). Revert: deploy the previous revision, then the DOWN file.
+
+24. **Brand and saved lots in light green** (Gabriel, 2026-12-11: "Incorpo" verde claro; lote salvo
+    verde no mapa).
+    - `--green-light: #8fe3a8` (11:1 on the dark sidebar) for "Incorpo" in the app and the password
+      gate, and for the fill of lots saved in the landbank; outline `#2f8f4e` on the street map.
+    - Saved lots use MapLibre feature-state `saved`, set from the browser landbank; `lbWrite` fires
+      `incorpodata:landbank`, so saving or removing repaints at once (other tabs via `storage`).
+      Saved green wins over the alert amber.
+    - Bug found while testing: deselecting a lot called `removeFeatureState` without a key, which
+      wiped `saved` too. It now removes only `selected`.
+    - The ficha button reads "Salvar lote" / "✓ Lote salvo" and knows when the lot is already saved.

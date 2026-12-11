@@ -74,7 +74,63 @@ export interface Residual {
   preco_pedido?: number | null
   gap_pct?: number | null
   cabe_no_bolso?: boolean | null
+  custo_obra_total?: number | null
+  custo_obra_pct_vgv?: number | null
+  preco_equilibrio_m2?: number | null
+  sensibilidade_custo_pct?: number | null
+  residual_total_custo_menor?: number | null
+  residual_total_custo_maior?: number | null
+  cub_pb_r8n?: number | null
+  cub_ref?: string | null
+  cub_base_ref?: string | null
+  cub_variacao_pct?: number | null
+  cub_variacao_anual_pct?: number | null
   premissas: string
+}
+
+export interface MesFluxo {
+  mes: number
+  receita: number
+  custos: number
+  fluxo: number
+  acumulado: number
+}
+
+/** Fluxo de caixa mensal (porte da planilha de viabilidade) e seus indicadores de retorno. */
+export interface Fluxo {
+  custo_terreno: number
+  fonte_terreno: 'pedido' | 'residual'
+  receita: number
+  custos: number
+  impostos: number
+  lucro: number
+  margem_bruta?: number | null
+  margem_liquida?: number | null
+  tir_mensal?: number | null
+  tir_anual?: number | null
+  tma_anual: number
+  vpl: number
+  exposicao_maxima: number
+  mes_exposicao_maxima: number
+  payback_mes?: number | null
+  roi_exposicao?: number | null
+  moic?: number | null
+  mes_entrega: number
+  mes_repasse: number
+  vso_lancamento: number
+  meses_vender_premissa: number
+  vso_mercado: number
+  vso_mercado_ref: string
+  meses_vender_90_mercado?: number | null
+  meses: MesFluxo[]
+  premissas: string
+}
+
+/** Premissas que o usuário calibra na ficha; campo ausente = padrão do servidor. */
+export interface PremissasFicha {
+  custo_obra_m2?: number
+  margem_alvo?: number
+  eficiencia?: number
 }
 
 export interface Score {
@@ -120,6 +176,8 @@ export interface LotFicha {
   vgv_bloqueado?: boolean
   residual?: Residual | null
   residual_bloqueado?: boolean
+  fluxo?: Fluxo | null
+  fluxo_bloqueado?: boolean
   score?: Score | null
   score_bloqueado?: boolean
 }

@@ -60,3 +60,6 @@ sessao_*.md
 # Local tool output (browser automation snapshots, TypeScript incremental build cache)
 .playwright-mcp/
 *.tsbuildinfo
+
+# Code graph (graphify), local only
+graphify-out/

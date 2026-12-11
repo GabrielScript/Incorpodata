@@ -82,6 +82,57 @@ class Residual(BaseModel):
     preco_pedido: float | None = None     # do anúncio casado, quando existe
     gap_pct: float | None = None          # (residual − pedido) ÷ residual: barganha
     cabe_no_bolso: bool | None = None
+    # Cost side: construction cost over VGV (reference 40–55%) and the break-even sale price.
+    custo_obra_total: float | None = None
+    custo_obra_pct_vgv: float | None = None
+    preco_equilibrio_m2: float | None = None   # R$/m² privativo where the residual hits zero
+    # Cost sensitivity (stand-in for a budget standard deviation, which needs finished jobs).
+    sensibilidade_custo_pct: float | None = None
+    residual_total_custo_menor: float | None = None  # cost −10%
+    residual_total_custo_maior: float | None = None  # cost +10%
+    cub_pb_r8n: float | None = None
+    cub_ref: str | None = None
+    cub_base_ref: str | None = None
+    cub_variacao_pct: float | None = None        # over the window (fraction)
+    cub_variacao_anual_pct: float | None = None  # same, annualized (fraction)
+    premissas: str
+
+
+class MesFluxoOut(BaseModel):
+    mes: int
+    receita: float
+    custos: float
+    fluxo: float
+    acumulado: float
+
+
+class Fluxo(BaseModel):
+    """Monthly cash flow (workbook port) and its return metrics. Preliminary, premise-driven."""
+    custo_terreno: float
+    fonte_terreno: str              # 'pedido' (matched listing) | 'residual' (max to pay)
+    receita: float
+    custos: float
+    impostos: float
+    lucro: float
+    margem_bruta: float | None = None
+    margem_liquida: float | None = None
+    tir_mensal: float | None = None
+    tir_anual: float | None = None
+    tma_anual: float
+    vpl: float                      # at the hurdle rate
+    exposicao_maxima: float         # equity at the worst month (no production loan)
+    mes_exposicao_maxima: int
+    payback_mes: int | None = None
+    roi_exposicao: float | None = None  # profit ÷ peak exposure
+    moic: float | None = None
+    mes_entrega: int
+    mes_repasse: int
+    vso_lancamento: float           # premise: share sold at launch
+    meses_vender_premissa: int      # premise: months after launch to sell the rest
+    vso_mercado: float              # JP monthly VSO (sales ÷ stock), Índice Creci 360°
+    vso_mercado_ref: str
+    meses_vender_90_mercado: float | None = None  # months to sell 90% at the market VSO
+    meses: list[MesFluxoOut]
     premissas: str
 
 
@@ -122,6 +173,8 @@ class LotFicha(BaseModel):
     residual: Residual | None = None
     # Tier free: residual (decisão "quanto pagar") suprimido como teaser, igual ao VGV.
     residual_bloqueado: bool = False
+    fluxo: Fluxo | None = None
+    fluxo_bloqueado: bool = False
     score: Score | None = None
     score_bloqueado: bool = False
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { ReactNode } from 'react'
-import type { LotFicha, Restricao } from '../api/types'
+import type { FormEvent, ReactNode } from 'react'
+import type { Fluxo, LotFicha, PremissasFicha, Residual, Restricao } from '../api/types'
 import { addLandbank, lotPdfUrl } from '../api/client'
 import { GLOSSARY } from '../glossary'
 
@@ -9,6 +9,8 @@ const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL',
 const m2 = (v?: number | null) => (v == null ? '—' : `${nf0.format(v)} m²`)
 const pct = (v?: number | null) => (v == null ? '—' : `${nf0.format(v)}%`)
 const nf1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const nf2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const pct1 = (frac?: number | null) => (frac == null ? '—' : `${nf1.format(frac * 100)}%`)
 
 // Orla row: tangent-line height (TAC 09/12/2026) at the lot's point nearest the sea.
 function orlaLabel(r: Restricao): string {
@@ -37,10 +39,14 @@ interface Props {
   lot: LotFicha | null
   loading: boolean
   error: Error | null
+  premissas: PremissasFicha
+  onPremissas: (p: PremissasFicha) => void
+  /** The lot is already in the landbank (painted green on the map). */
+  salvo: boolean
   onBack: () => void
 }
 
-export function LotFichaPanel({ lot, loading, error, onBack }: Props) {
+export function LotFichaPanel({ lot, loading, error, premissas, onPremissas, salvo, onBack }: Props) {
   const [tab, setTab] = useState<'resumo' | 'completo'>('resumo')
   return (
     <div className="ficha">
@@ -67,14 +73,29 @@ export function LotFichaPanel({ lot, loading, error, onBack }: Props) {
       </div>
       {loading && <div className="state">Carregando ficha…</div>}
       {error && <div className="state error">Erro: {error.message}</div>}
-      {lot && (tab === 'resumo' ? <Resumo lot={lot} /> : <Completo lot={lot} />)}
+      {lot &&
+        (tab === 'resumo' ? (
+          <Resumo key={lot.id} lot={lot} premissas={premissas} onPremissas={onPremissas} salvo={salvo} />
+        ) : (
+          <Completo lot={lot} />
+        ))}
     </div>
   )
 }
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
-function Resumo({ lot }: { lot: LotFicha }) {
+function Resumo({
+  lot,
+  premissas,
+  onPremissas,
+  salvo,
+}: {
+  lot: LotFicha
+  premissas: PremissasFicha
+  onPremissas: (p: PremissasFicha) => void
+  salvo: boolean
+}) {
   const v = lot.viability
   const proj = v?.area_projecao_max_m2
   const vgv = lot.vgv
@@ -190,6 +211,7 @@ function Resumo({ lot }: { lot: LotFicha }) {
           ) : (
             <div className="residual-inviavel">Inviável às premissas — custo + margem superam o VGV</div>
           )}
+          <CustoLeitura r={residual} />
           {residual.gap_pct != null && (
             <div className={`barganha ${residual.cabe_no_bolso ? 'ok' : 'caro'}`}>
               {residual.cabe_no_bolso ? '✓ cabe no bolso' : '✗ caro demais'}
@@ -198,6 +220,17 @@ function Resumo({ lot }: { lot: LotFicha }) {
             </div>
           )}
         </div>
+      )}
+
+      {lot.fluxo && <FluxoBloco f={lot.fluxo} />}
+
+      {(vgv || residual) && (
+        <PremissasForm
+          key={`${lot.residual?.custo_obra_m2}-${lot.residual?.margem_alvo}-${lot.vgv?.eficiencia}`}
+          lot={lot}
+          premissas={premissas}
+          onPremissas={onPremissas}
+        />
       )}
 
       <div className="cards">
@@ -242,10 +275,15 @@ function Resumo({ lot }: { lot: LotFicha }) {
         </div>
       )}
       <div className="actions">
-        <button className="btn" onClick={onSaveLandbank} disabled={save === 'saving' || save === 'saved'}>
-          {save === 'saved' ? '✓ no landbank' : save === 'saving' ? 'salvando…' : '+ landbank'}
+        <button
+          className={`btn${salvo || save === 'saved' ? ' salvo' : ''}`}
+          onClick={onSaveLandbank}
+          disabled={salvo || save === 'saving' || save === 'saved'}
+          title="Guarda o lote no seu landbank e pinta ele de verde no mapa"
+        >
+          {salvo || save === 'saved' ? '✓ Lote salvo' : save === 'saving' ? 'salvando…' : 'Salvar lote'}
         </button>
-        <a className="btn ghost" href={lotPdfUrl(lot.id)} target="_blank" rel="noreferrer">
+        <a className="btn ghost" href={lotPdfUrl(lot.id, premissas)} target="_blank" rel="noreferrer">
           PDF
         </a>
       </div>
@@ -327,6 +365,29 @@ function Completo({ lot }: { lot: LotFicha }) {
           )}
           <Row k="Margem-alvo" val={pct(lot.residual.margem_alvo * 100)} />
           <Row k="Custo de obra (premissa)" val={`${brl.format(lot.residual.custo_obra_m2)}/m²`} />
+          {lot.residual.custo_obra_pct_vgv != null && (
+            <Row term="Custo/VGV" k="Custo de obra / VGV" val={`${pct1(lot.residual.custo_obra_pct_vgv)} (ref. 40–55%)`} />
+          )}
+          {lot.residual.preco_equilibrio_m2 != null && (
+            <Row
+              term="Preço de equilíbrio"
+              k="Preço de equilíbrio"
+              val={`${brl.format(lot.residual.preco_equilibrio_m2)}/m² privativo`}
+            />
+          )}
+          {lot.residual.residual_total_custo_menor != null && lot.residual.residual_total_custo_maior != null && (
+            <Row
+              term="Sensibilidade"
+              k={`Residual com custo ±${pct((lot.residual.sensibilidade_custo_pct ?? 0) * 100)}`}
+              val={`${brl.format(lot.residual.residual_total_custo_maior)} a ${brl.format(lot.residual.residual_total_custo_menor)}`}
+            />
+          )}
+          {lot.residual.cub_variacao_pct != null && (
+            <Row
+              k={`CUB-PB R8-N ${lot.residual.cub_base_ref}→${lot.residual.cub_ref}`}
+              val={`+${nf2.format(lot.residual.cub_variacao_pct * 100)}% (~${pct1(lot.residual.cub_variacao_anual_pct)} a.a.)`}
+            />
+          )}
           {lot.residual.gap_pct != null && (
             <Row
               k="Barganha vs pedido"
@@ -338,6 +399,43 @@ function Completo({ lot }: { lot: LotFicha }) {
         </Section>
       )}
 
+      {lot.fluxo && (
+        <Section title="Retorno no tempo (fluxo de caixa · preliminar)">
+          <Row term="TIR" k="TIR" val={lot.fluxo.tir_anual != null ? `${pct1(lot.fluxo.tir_anual)} a.a.` : 'sem TIR única'} />
+          <Row term="TMA" k="TMA" val={`${pct(lot.fluxo.tma_anual * 100)} a.a.`} />
+          <Row term="VPL" k="VPL à TMA" val={brl.format(lot.fluxo.vpl)} />
+          <Row
+            term="Exposição"
+            k="Exposição máxima"
+            val={`${brl.format(lot.fluxo.exposicao_maxima)} (mês ${lot.fluxo.mes_exposicao_maxima})`}
+          />
+          <Row term="ROI" k="Lucro / exposição" val={pct1(lot.fluxo.roi_exposicao)} />
+          <Row k="MOIC" val={lot.fluxo.moic != null ? `${nf2.format(lot.fluxo.moic)}×` : '—'} />
+          <Row term="Payback" k="Payback" val={lot.fluxo.payback_mes != null ? `mês ${lot.fluxo.payback_mes}` : 'não recupera'} />
+          <Row k="Lucro" val={brl.format(lot.fluxo.lucro)} />
+          <Row k="Margem bruta / líquida" val={`${pct1(lot.fluxo.margem_bruta)} / ${pct1(lot.fluxo.margem_liquida)}`} />
+          <Row
+            k="Terreno no fluxo"
+            val={`${brl.format(lot.fluxo.custo_terreno)} (${lot.fluxo.fonte_terreno === 'pedido' ? 'preço pedido' : 'valor residual'})`}
+          />
+          <Row k="Entrega / repasse" val={`mês ${lot.fluxo.mes_entrega} / mês ${lot.fluxo.mes_repasse}`} />
+          <Row
+            term="VSO"
+            k="Vendas (premissa)"
+            val={`${pct(lot.fluxo.vso_lancamento * 100)} no lançamento, o resto em ${lot.fluxo.meses_vender_premissa} meses`}
+          />
+          <Row
+            term="VSO"
+            k="VSO de mercado (JP)"
+            val={`${pct1(lot.fluxo.vso_mercado)} ao mês (${lot.fluxo.vso_mercado_ref})${
+              lot.fluxo.meses_vender_90_mercado != null
+                ? ` · nesse ritmo, 90% vendido em ~${nf0.format(lot.fluxo.meses_vender_90_mercado)} meses`
+                : ''
+            }`}
+          />
+          <div className="fnote">{lot.fluxo.premissas}</div>
+        </Section>
+      )}
     </div>
   )
 }
@@ -357,5 +455,201 @@ function Row({ k, val, term }: { k: string; val: string; term?: string }) {
       <span className="fk">{term ? <Term k={term} label={k} /> : k}</span>
       <span className="fv">{val}</span>
     </div>
+  )
+}
+
+/** Leituras do lado do custo: custo/VGV, preço de equilíbrio, sensibilidade ±10% e CUB. */
+function CustoLeitura({ r }: { r: Residual }) {
+  const s = pct((r.sensibilidade_custo_pct ?? 0) * 100)
+  return (
+    <div className="custo-leitura">
+      {r.custo_obra_pct_vgv != null && (
+        <div>
+          <Term k="Custo/VGV" label="Obra / VGV" />: <strong>{pct1(r.custo_obra_pct_vgv)}</strong>
+          <span className="ref"> (ref. 40–55%)</span>
+        </div>
+      )}
+      {r.preco_equilibrio_m2 != null && (
+        <div>
+          <Term k="Preço de equilíbrio" />: <strong>{brl.format(r.preco_equilibrio_m2)}/m²</strong>
+          <span className="ref"> de venda</span>
+        </div>
+      )}
+      {r.residual_total_custo_menor != null && r.residual_total_custo_maior != null && (
+        <div>
+          <Term k="Sensibilidade" label={`Custo ±${s}`} />: máximo a pagar de{' '}
+          <strong>{brl.format(r.residual_total_custo_maior)}</strong> a{' '}
+          <strong>{brl.format(r.residual_total_custo_menor)}</strong>
+        </div>
+      )}
+      {r.cub_variacao_pct != null && (
+        <div className="ref">
+          CUB-PB R8-N {r.cub_base_ref}→{r.cub_ref}: +{nf2.format(r.cub_variacao_pct * 100)}% (~
+          {pct1(r.cub_variacao_anual_pct)} a.a.)
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Gráfico mínimo do caixa acumulado (SVG puro), com a linha do zero e o pior mês. */
+function CaixaSpark({ f }: { f: Fluxo }) {
+  const w = 280
+  const h = 64
+  const vals = f.meses.map((m) => m.acumulado)
+  const min = Math.min(0, ...vals)
+  const max = Math.max(0, ...vals)
+  const span = max - min || 1
+  const x = (i: number) => (i / Math.max(vals.length - 1, 1)) * w
+  const y = (v: number) => h - ((v - min) / span) * h
+  const pts = vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
+  const pior = vals[f.mes_exposicao_maxima] ?? 0
+  return (
+    <svg className="spark" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Caixa acumulado mês a mês">
+      <line x1={0} x2={w} y1={y(0)} y2={y(0)} className="spark-zero" />
+      <polyline points={pts} className="spark-line" />
+      <circle cx={x(f.mes_exposicao_maxima)} cy={y(pior)} r={3} className="spark-min" />
+    </svg>
+  )
+}
+
+function FluxoBloco({ f }: { f: Fluxo }) {
+  const acimaTma = f.tir_anual != null && f.tir_anual >= f.tma_anual
+  return (
+    <div className="fluxo">
+      <div className="residual-h">
+        <span>Retorno no tempo</span>
+        <span className="prelim" title={f.premissas}>
+          fluxo de caixa
+        </span>
+      </div>
+      <div className="fluxo-nums">
+        <div>
+          <div className={`big ${acimaTma ? 'ok' : 'caro'}`}>{f.tir_anual != null ? pct1(f.tir_anual) : '—'}</div>
+          <div className="k">
+            <Term k="TIR" /> a.a. · <Term k="TMA" /> {pct(f.tma_anual * 100)}
+          </div>
+        </div>
+        <div>
+          <div className="big">{pct1(f.roi_exposicao)}</div>
+          <div className="k">
+            <Term k="ROI" label="ROI s/ exposição" />
+          </div>
+        </div>
+      </div>
+      <CaixaSpark f={f} />
+      <div className="k">
+        <Term k="VPL" /> {brl.format(f.vpl)} · <Term k="Exposição" label="exposição" />{' '}
+        {brl.format(f.exposicao_maxima)} (mês {f.mes_exposicao_maxima}) · <Term k="Payback" label="payback" />{' '}
+        {f.payback_mes != null ? `mês ${f.payback_mes}` : 'não recupera'}
+      </div>
+      <div className="k">
+        Terreno no mês 0: {brl.format(f.custo_terreno)} ({f.fonte_terreno === 'pedido' ? 'preço pedido' : 'máximo a pagar'})
+      </div>
+      <div className="k">
+        Vendas: {pct(f.vso_lancamento * 100)} no lançamento e o resto em {f.meses_vender_premissa} meses (premissa).{' '}
+        <Term k="VSO" /> de mercado em JP: {pct1(f.vso_mercado)} ao mês
+        {f.meses_vender_90_mercado != null && <> (90% vendido em ~{nf0.format(f.meses_vender_90_mercado)} meses)</>}.
+      </div>
+    </div>
+  )
+}
+
+/** Campos para o usuário calibrar custo/m², margem-alvo e eficiência. Vazio = padrão. */
+function PremissasForm({
+  lot,
+  premissas,
+  onPremissas,
+}: {
+  lot: LotFicha
+  premissas: PremissasFicha
+  onPremissas: (p: PremissasFicha) => void
+}) {
+  const custoAtual = lot.residual?.custo_obra_m2
+  const margemAtual = lot.residual?.margem_alvo
+  const eficAtual = lot.vgv?.eficiencia
+  const [custo, setCusto] = useState(custoAtual != null ? String(Math.round(custoAtual)) : '')
+  const [margem, setMargem] = useState(margemAtual != null ? String(Math.round(margemAtual * 100)) : '')
+  const [efic, setEfic] = useState(eficAtual != null ? String(Math.round(eficAtual * 100)) : '')
+  const [erro, setErro] = useState<string | null>(null)
+  const ajustadas = Object.keys(premissas).length > 0
+
+  // "2.760" e "2760,5" viram número; vazio = padrão do servidor; lixo = NaN.
+  function num(v: string): number | undefined {
+    const t = v.trim().replace(/\./g, '').replace(',', '.')
+    if (!t) return undefined
+    const n = Number(t)
+    return Number.isFinite(n) ? n : NaN
+  }
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    const c = num(custo)
+    const m = num(margem)
+    const ef = num(efic)
+    if (c !== undefined && (Number.isNaN(c) || c < 500 || c > 20000)) {
+      setErro('Custo entre R$ 500 e R$ 20.000/m².')
+      return
+    }
+    if (m !== undefined && (Number.isNaN(m) || m < 0 || m > 60)) {
+      setErro('Margem entre 0% e 60%.')
+      return
+    }
+    if (ef !== undefined && (Number.isNaN(ef) || ef < 30 || ef > 100)) {
+      setErro('Eficiência entre 30% e 100%.')
+      return
+    }
+    setErro(null)
+    // Keep only what the user set: an untouched default stays a default, so a CUB update on the
+    // server still reaches this browser.
+    const mudou = (v: number | undefined, atual: number | undefined, salvo: number | undefined) =>
+      v !== undefined && (salvo !== undefined || atual === undefined || Math.abs(v - atual) > 1e-9)
+    const cAtual = custoAtual != null ? Math.round(custoAtual) : undefined
+    const mAtual = margemAtual != null ? Math.round(margemAtual * 100) : undefined
+    const efAtual = eficAtual != null ? Math.round(eficAtual * 100) : undefined
+    const salvoM = premissas.margem_alvo != null ? premissas.margem_alvo * 100 : undefined
+    const salvoEf = premissas.eficiencia != null ? premissas.eficiencia * 100 : undefined
+    onPremissas({
+      ...(mudou(c, cAtual, premissas.custo_obra_m2) ? { custo_obra_m2: c } : {}),
+      ...(mudou(m, mAtual, salvoM) ? { margem_alvo: (m as number) / 100 } : {}),
+      ...(mudou(ef, efAtual, salvoEf) ? { eficiencia: (ef as number) / 100 } : {}),
+    })
+  }
+
+  return (
+    <form className="premissas-form" onSubmit={onSubmit}>
+      <div className="residual-h">
+        <span>Suas premissas</span>
+        {ajustadas && <span className="prelim">ajustadas</span>}
+      </div>
+      <label>
+        Custo de obra (R$/m² construído)
+        <input inputMode="numeric" value={custo} onChange={(e) => setCusto(e.target.value)} />
+      </label>
+      <label>
+        Margem-alvo (% do VGV)
+        <input inputMode="decimal" value={margem} onChange={(e) => setMargem(e.target.value)} />
+      </label>
+      <label>
+        Eficiência (% privativa ÷ construída)
+        <input inputMode="decimal" value={efic} onChange={(e) => setEfic(e.target.value)} />
+      </label>
+      {erro && (
+        <div className="save-err" role="alert">
+          {erro}
+        </div>
+      )}
+      <div className="actions">
+        <button className="btn" type="submit">
+          Recalcular
+        </button>
+        {ajustadas && (
+          <button className="btn ghost" type="button" onClick={() => onPremissas({})}>
+            Voltar ao padrão
+          </button>
+        )}
+      </div>
+      <div className="k">Valem para todos os lotes e ficam salvas neste navegador.</div>
+    </form>
   )
 }

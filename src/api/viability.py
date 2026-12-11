@@ -35,6 +35,49 @@ CUB_PB_R8N = 1727.12
 UPLIFT_SOBRE_CUB = 1.6
 CUSTO_OBRA_M2_PADRAO = round(CUB_PB_R8N * UPLIFT_SOBRE_CUB, -1)  # R$/m² built area (mid-standard high-rise JP)
 
+# Cost drift: the only public proxy for "budget variance" (a real budget standard deviation needs
+# the builder's own finished-job budgets). CUB-PB R-8 Normal, Sinduscon-JP: May/2026 → Oct/2026.
+CUB_PB_R8N_BASE = 1692.01
+CUB_PB_R8N_BASE_REF = "mai/2026"
+CUB_PB_R8N_REF = "out/2026"
+CUB_PB_MESES = 5
+# Cost sensitivity band shown on the lot sheet (±10% on the construction cost per m²).
+SENSIBILIDADE_CUSTO_PCT = 0.10
+
+# Bounds for the premises the user can change on the lot sheet (the API validates with these).
+CUSTO_OBRA_M2_MIN, CUSTO_OBRA_M2_MAX = 500.0, 20000.0
+MARGEM_ALVO_MIN, MARGEM_ALVO_MAX = 0.0, 0.60
+EFICIENCIA_MIN, EFICIENCIA_MAX = 0.30, 1.0
+
+
+def variacao_cub(
+    cub_atual: float = CUB_PB_R8N, cub_base: float = CUB_PB_R8N_BASE, meses: int = CUB_PB_MESES
+) -> tuple[float, float]:
+    """CUB change over the window and the same change annualized (compound), both as fractions."""
+    periodo = cub_atual / cub_base - 1.0
+    anual = (1.0 + periodo) ** (12.0 / meses) - 1.0
+    return periodo, anual
+
+
+@dataclass(frozen=True)
+class Premissas:
+    """The three study premises the developer can calibrate on the lot sheet."""
+    custo_obra_m2: float = CUSTO_OBRA_M2_PADRAO
+    margem_alvo: float = MARGEM_ALVO_PADRAO
+    eficiencia: float = EFICIENCIA_PADRAO
+
+    def __post_init__(self) -> None:
+        if not CUSTO_OBRA_M2_MIN <= self.custo_obra_m2 <= CUSTO_OBRA_M2_MAX:
+            raise ValueError(f"custo_obra_m2 fora de [{CUSTO_OBRA_M2_MIN}, {CUSTO_OBRA_M2_MAX}]")
+        if not MARGEM_ALVO_MIN <= self.margem_alvo <= MARGEM_ALVO_MAX:
+            raise ValueError(f"margem_alvo fora de [{MARGEM_ALVO_MIN}, {MARGEM_ALVO_MAX}]")
+        if not EFICIENCIA_MIN <= self.eficiencia <= EFICIENCIA_MAX:
+            raise ValueError(f"eficiencia fora de [{EFICIENCIA_MIN}, {EFICIENCIA_MAX}]")
+
+    @property
+    def padrao(self) -> bool:
+        return self == Premissas()
+
 # Guarda de plausibilidade: acima disto o "lote" é gleba/ZEPA/área institucional, não lote
 # urbano edificável. Distribuição real de João Pessoa (186 mil lotes): mediana ~223 m², p99
 # ~5.000 m², max 5,14 milhões m². 30.000 m² isola a cauda (~0,17% dos lotes) sem pegar lote
@@ -91,6 +134,59 @@ ALERTA_AGUA_PCT = 25.0
 # broken since 12/2026). Wide rivers (Paraíba, Sanhauá) have wider strips, so this is a floor.
 # Audit of 10/12/2026: 501 vacant lots above 25%, 318 of them with no other water/river alert.
 ALERTA_APP_PCT = 25.0
+# Protected area: integral-protection conservation unit (SNUC, Lei 9.985/2000 art. 8: e.g. RVS Mata
+# do Buraquinho, Parque Estadual das Trilhas) or municipal park, measured by alertas_lotes. Audit of
+# 10/12/2026: 146 vacant lots with no other alert lay almost wholly inside one (a paper subdivision
+# inside Mata do Buraquinho, lots on the old Aeroclube runway in Parque da Cidade...).
+ALERTA_PROTEGIDA_PCT = 25.0
+# Land cover seen by the DL model on the 2021 orthophoto (geo.lote_cobertura_dl, loaded by
+# src/ingest/cobertura_dl.py; big vacant lots only, >= 1,000 m² buildable or with Sentinel-2
+# vegetation loss). It sees what the city's building layer misses: paved yards, parking lots,
+# sheds. "Construído" = building + pavement. Audit of 11/12/2026 on the prod copy: 247 vacant lots
+# above 25% built-up (74 with no other alert) and 3 above 25% water (2 with no other alert).
+ALERTA_DL_CONSTRUIDO_PCT = 25.0
+ALERTA_DL_AGUA_PCT = 25.0
+DL_FOTO_ANO = 2021
+
+
+def tem_alerta_dl(dl_construido_pct: float | None, dl_agua_pct: float | None) -> bool:
+    """True when the DL model sees the lot mostly built-up/paved or under water in 2021."""
+    return (dl_construido_pct or 0.0) > ALERTA_DL_CONSTRUIDO_PCT or (
+        dl_agua_pct or 0.0
+    ) > ALERTA_DL_AGUA_PCT
+
+
+def avisos_alerta_dl(
+    dl_edificacao_pct: float | None,
+    dl_pavimento_pct: float | None,
+    dl_agua_pct: float | None,
+    ja_tem_edificado: bool = False,
+    ja_tem_agua: bool = False,
+) -> list[str]:
+    """Lot-sheet notices from the DL land cover. Skips what a city-layer notice already says."""
+    avisos: list[str] = []
+    edif = dl_edificacao_pct or 0.0
+    pav = dl_pavimento_pct or 0.0
+    if edif + pav > ALERTA_DL_CONSTRUIDO_PCT:
+        if pav >= edif:
+            avisos.append(
+                f"Pátio ou estacionamento: {pav:.0f}% do lote aparece pavimentado"
+                + (f" e {edif:.0f}% construído" if edif >= 5 else "")
+                + f" na foto aérea de {DL_FOTO_ANO} (modelo de cobertura do solo), embora o "
+                "cadastro diga vago. Confira no satélite antes de seguir."
+            )
+        elif not ja_tem_edificado:
+            avisos.append(
+                f"Possível construção: {edif + pav:.0f}% do lote aparece construído ou pavimentado "
+                f"na foto aérea de {DL_FOTO_ANO} (modelo de cobertura do solo), embora o cadastro "
+                "diga vago. Confira no satélite ou no Street View antes de seguir."
+            )
+    if (dl_agua_pct or 0.0) > ALERTA_DL_AGUA_PCT and not ja_tem_agua:
+        avisos.append(
+            f"{dl_agua_pct:.0f}% do lote aparece como água (lagoa, açude ou alagado) na foto aérea "
+            f"de {DL_FOTO_ANO} (modelo de cobertura do solo): essa parte não é edificável."
+        )
+    return avisos
 
 
 def tem_alerta(
@@ -98,13 +194,16 @@ def tem_alerta(
     pct_agua: float | None,
     corta_rio: bool | None,
     pct_app: float | None = None,
+    pct_protegida: float | None = None,
 ) -> bool:
-    """True se o lote vago tem sinal de construção, de água, de rio ou de faixa de preservação."""
+    """True se o lote vago tem sinal de construção, de água, de rio, de faixa de preservação ou
+    de área protegida (unidade de conservação de proteção integral ou parque municipal)."""
     return (
         (pct_edificado or 0.0) > ALERTA_EDIFICADO_PCT
         or (pct_agua or 0.0) > ALERTA_AGUA_PCT
         or bool(corta_rio)
         or (pct_app or 0.0) > ALERTA_APP_PCT
+        or (pct_protegida or 0.0) > ALERTA_PROTEGIDA_PCT
     )
 
 
@@ -119,9 +218,23 @@ def avisos_alerta(
     corta_rio: bool | None,
     pct_app: float | None = None,
     area_m2: float | None = None,
+    pct_protegida: float | None = None,
+    protegida_nome: str | None = None,
 ) -> list[str]:
     """Avisos da ficha, em linguagem de incorporador. Vazio se nada dispara."""
     avisos: list[str] = []
+    if (pct_protegida or 0.0) > ALERTA_PROTEGIDA_PCT:
+        onde = protegida_nome or "uma área protegida"
+        fora = (
+            f" Fora dela sobram ~{_milhar(area_m2 * (1 - pct_protegida / 100))} m² de {_milhar(area_m2)} m²."
+            if area_m2 and pct_protegida < 100 else ""
+        )
+        avisos.append(
+            f"{pct_protegida:.0f}% do lote fica dentro de {onde} (unidade de conservação de proteção "
+            "integral ou parque municipal, no mapa da prefeitura). Nessas áreas a construção em regra "
+            "não é permitida ou depende do plano de manejo: confirme com o órgão gestor e com a "
+            f"matrícula antes de seguir.{fora}"
+        )
     if (pct_edificado or 0.0) > ALERTA_EDIFICADO_PCT:
         n = n_edificacoes or 0
         qtd = f" ({n} edificaç{'ão' if n == 1 else 'ões'})" if n else ""
@@ -190,6 +303,18 @@ def pavimentos_do_lote(pavimentos_max_orla: int | None) -> tuple[int, str]:
     if pavimentos_max_orla is not None and pavimentos_max_orla >= 1:
         return pavimentos_max_orla, "orla"
     return PAVIMENTOS_PREMISSA_PADRAO, "premissa"
+
+
+def residual_para_ranking(residual_por_pavimento: float) -> float:
+    """Residual on the SAME floor basis for every lot (the premise), used only to sort the ranking.
+
+    The ficha's residual uses the orla tangent line's maximum (up to 12 floors) inside the strip and
+    the 4-floor premise elsewhere, including 'altura livre' lots whose height is not capped at all.
+    Sorting on that put orla lots on top because of the height model, not the land (review
+    2026-12-11). The residual is linear in floors (residual_total = residual_por_pavimento x floors),
+    so this is the residual every lot would have under the premise.
+    """
+    return residual_por_pavimento * PAVIMENTOS_PREMISSA_PADRAO
 
 
 def _m(valor: float) -> str:
@@ -341,6 +466,26 @@ class ResidualEstimate:
     preco_pedido: float | None
     gap_pct: float | None              # (residual − pedido) ÷ residual ; >0 cabe, <0 caro
     cabe_no_bolso: bool | None
+    # Cost-side readings (spreadsheet "custo de obra / VGV", reference 40–55%).
+    custo_obra_total: float = 0.0
+    custo_obra_pct_vgv: float | None = None
+    # Sale price per private m² at which the residual is zero: below it, no land price works.
+    preco_equilibrio_m2: float | None = None
+    # Residual with the construction cost per m² moved down / up by `sensibilidade_custo_pct`.
+    sensibilidade_custo_pct: float = SENSIBILIDADE_CUSTO_PCT
+    residual_total_custo_menor: float | None = None
+    residual_total_custo_maior: float | None = None
+
+
+def preco_equilibrio_m2(custo_obra_m2: float, eficiencia: float, fator: float) -> float | None:
+    """Sale R$/m² (private) where VGV × fator equals the construction cost: residual = 0.
+
+    Per built m²: preço × eficiência × fator = custo_obra_m2. None when costs plus target
+    margin eat the whole VGV (fator ≤ 0): then no price makes the lot work.
+    """
+    if fator <= 0 or eficiencia <= 0:
+        return None
+    return custo_obra_m2 / (eficiencia * fator)
 
 
 def estimar_residual(
@@ -384,6 +529,13 @@ def estimar_residual(
         gap_pct = (res_total - preco_pedido) / res_total
         cabe = gap_pct >= 0
 
+    obra_total = obra_pp * vgv.pavimentos
+    obra_pct = obra_total / vgv.vgv_total if vgv.vgv_total else None
+    # The cost is linear in the residual: moving it ±s shifts the residual by ∓s × obra.
+    s = SENSIBILIDADE_CUSTO_PCT
+    res_custo_menor = res_total + s * obra_total
+    res_custo_maior = res_total - s * obra_total
+
     return ResidualEstimate(
         custo_obra_m2=custo_obra_m2,
         margem_alvo=margem_alvo,
@@ -398,6 +550,12 @@ def estimar_residual(
         preco_pedido=preco_pedido,
         gap_pct=gap_pct,
         cabe_no_bolso=cabe,
+        custo_obra_total=obra_total,
+        custo_obra_pct_vgv=obra_pct,
+        preco_equilibrio_m2=preco_equilibrio_m2(custo_obra_m2, vgv.eficiencia, fator),
+        sensibilidade_custo_pct=s,
+        residual_total_custo_menor=res_custo_menor,
+        residual_total_custo_maior=res_custo_maior,
     )
 
 

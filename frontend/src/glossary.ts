@@ -18,6 +18,20 @@ export const GLOSSARY: Record<string, string> = {
   Usos: 'Atividades permitidas (residencial, comércio, serviço…), conforme a hierarquia da via (Anexo IV).',
   'R$/m² terreno': 'Preço pedido no anúncio dividido pela área do lote.',
   VGV: 'Valor Geral de Vendas: receita potencial total das unidades = área privativa × R$/m² de venda.',
+  'Custo/VGV':
+    'Custo de obra dividido pelo VGV. Referência de mercado: 40% a 55%, conforme o padrão do produto.',
+  'Preço de equilíbrio':
+    'Preço de venda por m² privativo em que o valor residual zera: abaixo dele, nenhum preço de terreno fecha a conta com a margem-alvo.',
+  Sensibilidade:
+    'Quanto o máximo a pagar muda se o custo de obra variar 10% para mais ou para menos. Substitui o desvio padrão do orçamento, que exige orçamentos de obras já feitas.',
+  TIR: 'Taxa Interna de Retorno: a taxa que zera o fluxo de caixa mês a mês. Compare com a TMA.',
+  TMA: 'Taxa Mínima de Atratividade: o retorno mínimo que justifica o investimento.',
+  VPL: 'Valor Presente Líquido: o fluxo de caixa descontado à TMA. Positivo = supera a TMA.',
+  Exposição:
+    'Maior saldo negativo do caixa acumulado: o capital próprio necessário no pior mês, sem financiamento à produção.',
+  ROI: 'Lucro dividido pela exposição máxima: retorno sobre o capital próprio no período todo.',
+  Payback: 'Primeiro mês, depois do pior momento, em que o caixa acumulado volta a ser positivo.',
+  VSO: 'Venda Sobre Oferta: vendas do mês ÷ estoque à venda. O de mercado vem do Índice Creci 360° (CRECI-PB), mensal; o ritmo de vendas do fluxo é premissa.',
   'Valor residual':
     'Quanto vale pagar pelo terreno: o que sobra do VGV depois de obra, impostos, comercialização, indiretos e a margem-alvo do incorporador (método involutivo).',
 }

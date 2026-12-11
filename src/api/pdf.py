@@ -200,6 +200,22 @@ def build_ficha_pdf(ficha: LotFicha) -> bytes:
                 f"{_brl(r.residual_total_min)} – {_brl(r.residual_total_max)}",
             ))
         res_rows.append(("Custo de obra (premissa)", f"{_brl(r.custo_obra_m2)}/m²"))
+        if r.custo_obra_pct_vgv is not None:
+            res_rows.append(("Custo de obra / VGV", f"{_pct(r.custo_obra_pct_vgv * 100)}  (referência 40–55%)"))
+        if r.preco_equilibrio_m2 is not None:
+            res_rows.append(("Preço de equilíbrio", f"{_brl(r.preco_equilibrio_m2)}/m² privativo"))
+        if r.residual_total_custo_menor is not None and r.residual_total_custo_maior is not None:
+            s_pct = _pct((r.sensibilidade_custo_pct or 0) * 100)
+            res_rows.append((
+                f"Residual com custo ±{s_pct}",
+                f"{_brl(r.residual_total_custo_maior)} (+{s_pct})  ·  {_brl(r.residual_total_custo_menor)} (−{s_pct})",
+            ))
+        if r.cub_variacao_pct is not None and r.cub_variacao_anual_pct is not None:
+            res_rows.append((
+                f"CUB-PB R8-N {r.cub_base_ref}→{r.cub_ref}",
+                f"+{r.cub_variacao_pct * 100:.2f}%".replace(".", ",")
+                + f"  (~{r.cub_variacao_anual_pct * 100:.1f}%".replace(".", ",") + " a.a.)",
+            ))
         if r.gap_pct is not None:
             estado = "cabe no bolso" if r.cabe_no_bolso else "acima do máximo"
             res_rows.append((
@@ -209,6 +225,31 @@ def build_ficha_pdf(ficha: LotFicha) -> bytes:
             ))
         flow.append(_kv_table(res_rows))
         flow.append(Paragraph(f"Premissas: {r.premissas}", s["note"]))
+
+    # ───── Retorno no tempo (fluxo de caixa da planilha) ─────
+    if ficha.fluxo is not None:
+        fx = ficha.fluxo
+        flow.append(Paragraph("Retorno no tempo (fluxo de caixa)", s["section"]))
+        tir_txt = f"{_pct(fx.tir_anual * 100)} a.a." if fx.tir_anual is not None else "sem TIR única"
+        fx_rows = [
+            ("TIR", f"{tir_txt}  (TMA {_pct(fx.tma_anual * 100)} a.a.)"),
+            ("VPL à TMA", _brl(fx.vpl)),
+            ("Exposição máxima de caixa", f"{_brl(fx.exposicao_maxima)}  (mês {fx.mes_exposicao_maxima})"),
+            ("Lucro / exposição (ROI)",
+             _pct(fx.roi_exposicao * 100) if fx.roi_exposicao is not None else "—"),
+            ("Payback", f"mês {fx.payback_mes}" if fx.payback_mes is not None else "não recupera"),
+            ("Lucro  ·  margem líquida",
+             f"{_brl(fx.lucro)}  ·  " + (_pct(fx.margem_liquida * 100) if fx.margem_liquida is not None else "—")),
+            ("Entrega  ·  repasse", f"mês {fx.mes_entrega}  ·  mês {fx.mes_repasse}"),
+            ("Vendas (premissa)",
+             f"{_pct(fx.vso_lancamento * 100)} no lançamento, o resto em {fx.meses_vender_premissa} meses"),
+            ("VSO de mercado (JP)",
+             f"{fx.vso_mercado * 100:.2f}% ao mês".replace(".", ",") + f"  ({fx.vso_mercado_ref})"
+             + (f"  ·  90% vendido em ~{fx.meses_vender_90_mercado:.0f} meses"
+                if fx.meses_vender_90_mercado is not None else "")),
+        ]
+        flow.append(_kv_table(fx_rows))
+        flow.append(Paragraph(f"Premissas: {fx.premissas}", s["note"]))
 
     # ───── Envelope LUOS ─────
     if ficha.viability is not None:

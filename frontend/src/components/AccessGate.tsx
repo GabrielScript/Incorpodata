@@ -77,7 +77,8 @@ function SenhaForm({
     <div className="gate">
       <form className="gate-card" onSubmit={enviar} aria-labelledby="gate-titulo">
         <h1 className="brand" id="gate-titulo">
-          Incorpo<span>Data</span>
+          <span className="brand-incorpo">Incorpo</span>
+          <span>Data</span>
           <small>Viabilidade de terrenos</small>
         </h1>
         {/* Password managers pair the password with a username; one shared password → fixed name. */}

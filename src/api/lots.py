@@ -13,9 +13,18 @@ from src.api.db import get_conn
 from src.api.pdf import build_ficha_pdf
 from src.db.database import INTERNAL_SRID
 from src.api.plans import limits_for
+from src.api.fluxo import (
+    VSO_MERCADO_JP,
+    VSO_MERCADO_REF,
+    FluxoPremissas,
+    meses_para_vender,
+    simular_fluxo,
+)
 from src.api.schemas import (
     VGV,
+    Fluxo,
     Listing,
+    MesFluxoOut,
     LotFicha,
     Oportunidade,
     Residual,
@@ -26,13 +35,27 @@ from src.api.schemas import (
 from src.api.viability import (
     ALERTA_AGUA_PCT,
     ALERTA_APP_PCT,
+    ALERTA_DL_AGUA_PCT,
+    ALERTA_DL_CONSTRUIDO_PCT,
     ALERTA_EDIFICADO_PCT,
+    ALERTA_PROTEGIDA_PCT,
     AREA_LOTE_SUSPEITA_M2,
+    CUB_PB_R8N,
+    CUB_PB_R8N_BASE_REF,
+    CUB_PB_R8N_REF,
+    CUSTO_OBRA_M2_MAX,
+    CUSTO_OBRA_M2_MIN,
+    EFICIENCIA_MAX,
+    EFICIENCIA_MIN,
+    MARGEM_ALVO_MAX,
+    MARGEM_ALVO_MIN,
+    Premissas,
     PrecoStats,
     altura_label,
     altura_max_orla_m,
     aviso_area_grande,
     avisos_alerta,
+    avisos_alerta_dl,
     escolher_preco_ref,
     estimar_residual,
     estimar_vgv,
@@ -40,6 +63,8 @@ from src.api.viability import (
     incorpo_score,
     pavimentos_do_lote,
     pavimentos_max,
+    residual_para_ranking,
+    variacao_cub,
 )
 
 router = APIRouter(prefix="/api", tags=["lots"])
@@ -82,6 +107,7 @@ _LOTES_FILTRADOS = """
     FROM geo.lotes l
     LEFT JOIN geo.lote_zona lz ON lz.lote_id = l.id
     LEFT JOIN geo.lote_alerta la ON la.lote_id = l.id
+    LEFT JOIN geo.lote_cobertura_dl dl ON dl.lote_id = l.id
     LEFT JOIN LATERAL (
         SELECT a.id AS anuncio_id, a.preco, a.preco_m2
         FROM market.anuncio_lote al2
@@ -95,10 +121,12 @@ _LOTES_FILTRADOS = """
       AND (NOT :a_venda OR al.anuncio_id IS NOT NULL)
       AND (:area_min IS NULL OR l.area_geom_m2 >= :area_min)
       AND (:area_max IS NULL OR l.area_geom_m2 <= :area_max)
+      AND (NOT :sem_alerta OR NOT {alerta})
 """
 
-# Lote vago com alerta (precisa de `la` = geo.lote_alerta e `l` no FROM): sinal de construção,
-# de água, de rio, de faixa de preservação (mesma regra de viability.tem_alerta) ou gleba
+# Lote vago com alerta (precisa de `la` = geo.lote_alerta, `dl` = geo.lote_cobertura_dl e `l` no FROM): sinal de construção,
+# de água, de rio, de faixa de preservação, de área protegida (UC de proteção integral ou parque
+# municipal; mesma regra de viability.tem_alerta) ou gleba
 # (viability.geometria_suspeita).
 # No SQL p/ os tiles e o ranking usarem sem trazer as linhas pro Python.
 _ALERTA_SQL = """(
@@ -106,13 +134,21 @@ _ALERTA_SQL = """(
     OR COALESCE(la.pct_agua, 0) > :alerta_agua_pct
     OR COALESCE(la.corta_rio, false)
     OR COALESCE(la.pct_app, 0) > :alerta_app_pct
+    OR COALESCE(la.pct_protegida, 0) > :alerta_protegida_pct
     OR COALESCE(l.area_geom_m2, 0) > :area_suspeita
+    OR COALESCE(dl.pct_construido, 0) > :alerta_dl_construido_pct
+    OR COALESCE(dl.pct_agua, 0) > :alerta_dl_agua_pct
 )"""
+# `sem_alerta` hides those lots from the list and the map (the default in the UI since 11/12/2026).
+_LOTES_FILTRADOS = _LOTES_FILTRADOS.format(alerta=_ALERTA_SQL)
 _ALERTA_PARAMS: dict[str, object] = {
     "alerta_edif_pct": ALERTA_EDIFICADO_PCT,
     "alerta_agua_pct": ALERTA_AGUA_PCT,
     "alerta_app_pct": ALERTA_APP_PCT,
+    "alerta_protegida_pct": ALERTA_PROTEGIDA_PCT,
     "area_suspeita": AREA_LOTE_SUSPEITA_M2,
+    "alerta_dl_construido_pct": ALERTA_DL_CONSTRUIDO_PCT,
+    "alerta_dl_agua_pct": ALERTA_DL_AGUA_PCT,
 }
 
 # Tiles vetoriais (MVT) do mapa: sem teto de lotes — a cidade inteira (~187 mil) aparece.
@@ -124,7 +160,8 @@ TILE_CACHE_S = 600  # lote só muda na carga do cadastro; 10 min poupa o Neon no
 
 
 def _filtro_params(
-    bairro: str, only_vacant: bool, a_venda: bool, area_min: float | None, area_max: float | None
+    bairro: str, only_vacant: bool, a_venda: bool, area_min: float | None, area_max: float | None,
+    sem_alerta: bool = False,
 ) -> dict[str, object]:
     """Parâmetros de `_LOTES_FILTRADOS` (filtros da UI + liga-desliga do anúncio) e de `_ALERTA_SQL`."""
     return {
@@ -134,6 +171,7 @@ def _filtro_params(
         "area_min": area_min,
         "area_max": area_max,
         "anuncios_ativos": ANUNCIOS_ATIVOS,
+        "sem_alerta": sem_alerta,
         **_ALERTA_PARAMS,
     }
 
@@ -158,6 +196,7 @@ def list_lots(
     a_venda: bool = Query(False, description="só lotes com anúncio casado"),
     area_min: float | None = Query(None, ge=0, description="área mínima do lote (m²)"),
     area_max: float | None = Query(None, ge=0, description="área máxima do lote (m²)"),
+    sem_alerta: bool = Query(False, description="oculta lote vago com alerta (construção, água, pátio...)"),
     sort: str = Query("none", pattern=_SORT_PATTERN, description="ordenação (ver _ORDER)"),
     limit: int = Query(LIMITE_LOTES_MAPA, ge=1, le=LIMITE_LOTES_MAPA),
     conn: Connection = Depends(get_conn),
@@ -177,7 +216,7 @@ def list_lots(
         ORDER BY {_ORDER[sort]}
         LIMIT :limit
     """
-    params = _filtro_params(bairro, only_vacant, a_venda, area_min, area_max)
+    params = _filtro_params(bairro, only_vacant, a_venda, area_min, area_max, sem_alerta)
     # 1 a mais que o teto = sabe se cortou sem um COUNT(*) à parte
     rows = conn.execute(text(sql), params | {"limit": limit + 1}).mappings().all()
     truncado = len(rows) > limit
@@ -225,6 +264,7 @@ def lot_tiles(
     a_venda: bool = Query(False),
     area_min: float | None = Query(None, ge=0),
     area_max: float | None = Query(None, ge=0),
+    sem_alerta: bool = Query(False),
     conn: Connection = Depends(get_conn),
 ) -> Response:
     """Tile MVT (camada `lotes`) com os mesmos filtros de /lots. Só o que o mapa pinta:
@@ -242,7 +282,7 @@ def lot_tiles(
         ) t
         WHERE t.geom IS NOT NULL
     """
-    params = _filtro_params(bairro, only_vacant, a_venda, area_min, area_max)
+    params = _filtro_params(bairro, only_vacant, a_venda, area_min, area_max, sem_alerta)
     mvt = conn.execute(text(sql), params | {"z": z, "x": x, "y": y}).scalar()
     return Response(
         content=bytes(mvt or b""),
@@ -251,8 +291,83 @@ def lot_tiles(
     )
 
 
-def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
+def premissas_query(
+    custo_obra_m2: float | None = Query(
+        None, ge=CUSTO_OBRA_M2_MIN, le=CUSTO_OBRA_M2_MAX,
+        description="custo de obra R$/m² construído; vazio = CUB-PB R8-N × 1,6",
+    ),
+    margem_alvo: float | None = Query(
+        None, ge=MARGEM_ALVO_MIN, le=MARGEM_ALVO_MAX, description="margem-alvo sobre o VGV (0–0,6)",
+    ),
+    eficiencia: float | None = Query(
+        None, ge=EFICIENCIA_MIN, le=EFICIENCIA_MAX, description="área privativa ÷ construída (0,3–1)",
+    ),
+) -> Premissas:
+    """Premises the user calibrates on the lot sheet; any missing one keeps its default."""
+    base = Premissas()
+    return Premissas(
+        custo_obra_m2=custo_obra_m2 if custo_obra_m2 is not None else base.custo_obra_m2,
+        margem_alvo=margem_alvo if margem_alvo is not None else base.margem_alvo,
+        eficiencia=eficiencia if eficiencia is not None else base.eficiencia,
+    )
+
+
+def _fluxo_ficha(vgv_total: float, custo_obra: float, residual_total: float,
+                 preco_pedido: float | None) -> Fluxo | None:
+    """Cash flow for the lot sheet. Land = asking price when a listing matches, else the residual.
+
+    None when neither gives a positive land price (the lot does not work at these premises).
+    """
+    if preco_pedido is not None and preco_pedido > 0:
+        terreno, fonte = preco_pedido, "pedido"
+    elif residual_total > 0:
+        terreno, fonte = residual_total, "residual"
+    else:
+        return None
+    fp = FluxoPremissas()
+    r = simular_fluxo(vgv_total, custo_obra, terreno, fp)
+    return Fluxo(
+        custo_terreno=r.custo_terreno,
+        fonte_terreno=fonte,
+        receita=r.receita,
+        custos=r.custos,
+        impostos=r.impostos,
+        lucro=r.lucro,
+        margem_bruta=r.margem_bruta,
+        margem_liquida=r.margem_liquida,
+        tir_mensal=r.tir_mensal,
+        tir_anual=r.tir_anual,
+        tma_anual=fp.tma_anual,
+        vpl=r.vpl,
+        exposicao_maxima=r.exposicao_maxima,
+        mes_exposicao_maxima=r.mes_exposicao_maxima,
+        payback_mes=r.payback_mes,
+        roi_exposicao=r.roi_exposicao,
+        moic=r.moic,
+        mes_entrega=r.mes_entrega,
+        mes_repasse=r.mes_repasse,
+        vso_lancamento=r.vso_lancamento,
+        meses_vender_premissa=r.meses_vender_premissa,
+        vso_mercado=VSO_MERCADO_JP,
+        vso_mercado_ref=VSO_MERCADO_REF,
+        meses_vender_90_mercado=meses_para_vender(VSO_MERCADO_JP),
+        meses=[MesFluxoOut(mes=m.mes, receita=m.receita, custos=m.custos, fluxo=m.fluxo,
+                           acumulado=m.acumulado) for m in r.meses],
+        premissas=(
+            f"Terreno = {'preço pedido do anúncio' if fonte == 'pedido' else 'valor residual (máximo a pagar)'} "
+            f"no mês 0. Lançamento no mês {fp.meses_ate_lancamento}, obra de {fp.prazo_obra_meses} meses, "
+            f"repasse {fp.meses_entrega_repasse} meses após a entrega. {fp.pct_vendido_lancamento:.0%} vendido "
+            f"no lançamento e o resto em {fp.meses_vender_restante} meses. Recebimento: sinal "
+            f"{fp.sinal_pct:.0%}, {fp.parcelas_obra_pct:.0%} em parcelas na obra, {fp.repasse_pct:.0%} no "
+            f"repasse. TMA {fp.tma_anual:.0%} a.a. Sem financiamento à produção, permuta, outorga ou "
+            f"distratos. Premissas da planilha de viabilidade, preliminar."
+        ),
+    )
+
+
+def _load_ficha(lot_id: int, conn: Connection, premissas: Premissas | None = None) -> LotFicha | None:
     """Ficha completa do lote (cadastro + viabilidade + restrição + anúncio + VGV). None se não existe."""
+    premissas = premissas or Premissas()
     sql = """
         SELECT l.id, l.inscricao, l.setor, l.quadra, l.lote, l.logradouro,
                l.bairro, l.tipo, l.area_cad_m2, l.area_geom_m2,
@@ -263,7 +378,10 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
                lz.area_projecao_max_m2, lz.area_permeavel_min_m2,
                lr.faixa_orla, lr.em_centro_historico, lr.em_barreira, lr.altura_livre,
                lr.dist_orla_m,
-               la.pct_edificado, la.n_edificacoes, la.pct_agua, la.corta_rio, la.pct_app
+               la.pct_edificado, la.n_edificacoes, la.pct_agua, la.corta_rio, la.pct_app,
+               la.pct_protegida, la.protegida_nome,
+               dl.pct_edificacao AS dl_edificacao, dl.pct_pavimento AS dl_pavimento,
+               dl.pct_agua AS dl_agua
         FROM geo.lotes l
         LEFT JOIN geo.lote_zona lz ON lz.lote_id = l.id
         LEFT JOIN zoning.parametros p
@@ -271,6 +389,7 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
                 = regexp_replace(upper(lz.sigla), '[^A-Z0-9]', '', 'g')
         LEFT JOIN geo.lote_restricao lr ON lr.lote_id = l.id
         LEFT JOIN geo.lote_alerta la ON la.lote_id = l.id
+        LEFT JOIN geo.lote_cobertura_dl dl ON dl.lote_id = l.id
         WHERE l.id = :id
     """
     row = conn.execute(text(sql), {"id": lot_id}).mappings().first()
@@ -343,6 +462,7 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
     # quando o raio tem poucos comps. Faixa Q1–Q3 explícita p/ não fingir precisão de ponto.
     vgv = None
     residual = None
+    fluxo = None
     score = None
     raio_row = conn.execute(
         text(
@@ -403,7 +523,7 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
         pavimentos, pavimentos_fonte = pavimentos_do_lote(restricao.pavimentos_max)
         est = estimar_vgv(
             _f(row["area_projecao_max_m2"]), ref.preco_m2, pavimentos=pavimentos,
-            preco_m2_q1=ref.q1, preco_m2_q3=ref.q3,
+            eficiencia=premissas.eficiencia, preco_m2_q1=ref.q1, preco_m2_q3=ref.q3,
         )
         if est is not None:
             origem = (
@@ -444,7 +564,13 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
 
             # Valor residual ("quanto pagar"): inverte o VGV pela margem-alvo. Usa o preço
             # pedido do anúncio (quando casado) p/ o gap de barganha. Mesmas guardas do VGV.
-            res = estimar_residual(est, preco_pedido=listing.preco if listing else None)
+            res = estimar_residual(
+                est,
+                custo_obra_m2=premissas.custo_obra_m2,
+                margem_alvo=premissas.margem_alvo,
+                preco_pedido=listing.preco if listing else None,
+            )
+            cub_var, cub_var_anual = variacao_cub()
             residual = Residual(
                 custo_obra_m2=res.custo_obra_m2,
                 margem_alvo=res.margem_alvo,
@@ -459,13 +585,31 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
                 preco_pedido=res.preco_pedido,
                 gap_pct=res.gap_pct,
                 cabe_no_bolso=res.cabe_no_bolso,
+                custo_obra_total=res.custo_obra_total,
+                custo_obra_pct_vgv=res.custo_obra_pct_vgv,
+                preco_equilibrio_m2=res.preco_equilibrio_m2,
+                sensibilidade_custo_pct=res.sensibilidade_custo_pct,
+                residual_total_custo_menor=res.residual_total_custo_menor,
+                residual_total_custo_maior=res.residual_total_custo_maior,
+                cub_pb_r8n=CUB_PB_R8N,
+                cub_ref=CUB_PB_R8N_REF,
+                cub_base_ref=CUB_PB_R8N_BASE_REF,
+                cub_variacao_pct=cub_var,
+                cub_variacao_anual_pct=cub_var_anual,
                 premissas=(
                     f"Máximo a pagar p/ margem-alvo de {res.margem_alvo:.0%}. Custo de obra "
-                    f"R$ {res.custo_obra_m2:.0f}/m² (premissa — calibrar ao CUB-PB) + "
-                    f"{res.custos_indiretos_pct:.0%} de custos sobre o VGV. "
-                    f"Método involutivo, preliminar."
+                    f"R$ {res.custo_obra_m2:.0f}/m² "
+                    + (
+                        "(padrão: CUB-PB R8-N × 1,6 — calibrar ao seu orçamento) + "
+                        if premissas.padrao
+                        else "(premissas ajustadas pelo usuário) + "
+                    )
+                    + f"{res.custos_indiretos_pct:.0%} de custos sobre o VGV. "
+                    "Método involutivo, preliminar."
                 ),
             )
+
+            fluxo = _fluxo_ficha(est.vgv_total, res.custo_obra_total, res.residual_total, res.preco_pedido)
 
             # IncorpoScore: nota 0–100 de atratividade (4 eixos). Reusa VGV+residual+comps já
             # calculados; a guarda de suspeita/zona já garante que só chega aqui lote ranqueável.
@@ -511,6 +655,11 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
         alertas=avisos_alerta(
             _f(row["pct_edificado"]), row["n_edificacoes"], _f(row["pct_agua"]), row["corta_rio"],
             _f(row["pct_app"]), _f(row["area_geom_m2"]),
+            _f(row["pct_protegida"]), row["protegida_nome"],
+        ) + avisos_alerta_dl(
+            _f(row["dl_edificacao"]), _f(row["dl_pavimento"]), _f(row["dl_agua"]),
+            ja_tem_edificado=(_f(row["pct_edificado"]) or 0.0) > ALERTA_EDIFICADO_PCT,
+            ja_tem_agua=(_f(row["pct_agua"]) or 0.0) > ALERTA_AGUA_PCT,
         ),
         centroid=centroid,
         viability=viability,
@@ -518,6 +667,7 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
         listing=listing,
         vgv=vgv,
         residual=residual,
+        fluxo=fluxo,
         score=score,
     )
 
@@ -525,10 +675,11 @@ def _load_ficha(lot_id: int, conn: Connection) -> LotFicha | None:
 @router.get("/lots/{lot_id}", response_model=LotFicha)
 def get_lot(
     lot_id: int,
+    premissas: Premissas = Depends(premissas_query),
     plano: str = Depends(get_optional_plan),
     conn: Connection = Depends(get_conn),
 ) -> LotFicha:
-    ficha = _load_ficha(lot_id, conn)
+    ficha = _load_ficha(lot_id, conn, premissas)
     if ficha is None:
         raise HTTPException(status_code=404, detail="lote não encontrado")
     # Gate freemium: tier sem vgv_detalhado vê a ficha, mas VGV e residual viram teaser
@@ -540,6 +691,9 @@ def get_lot(
         if ficha.residual is not None:
             ficha.residual = None
             ficha.residual_bloqueado = True
+        if ficha.fluxo is not None:
+            ficha.fluxo = None
+            ficha.fluxo_bloqueado = True
         if ficha.score is not None:
             ficha.score = None
             ficha.score_bloqueado = True
@@ -563,8 +717,8 @@ def list_oportunidades(
     ordena: sem anúncio casado, 3 dos 4 eixos são quase só o preço/m² do bairro relido.
     Avalia (VGV+residual) até `cohort_max` lotes vagos do bairro e devolve os `limit`
     melhores. Custo O(cohort) em queries — caminho de escala: materializar geo.lote_score.
-    Lote com alerta (construção/água/rio/gleba — `_ALERTA_SQL`) não entra: o topo do ranking
-    é o que o corretor abre primeiro, e ali não pode ter casa nem lagoa.
+    Lote com alerta (construção/água/rio/APP/área protegida/gleba — `_ALERTA_SQL`) não entra: o topo
+    do ranking é o que o corretor abre primeiro, e ali não pode ter casa, lagoa nem mata protegida.
     """
     if not limits_for(plano).vgv_detalhado:
         raise HTTPException(
@@ -578,6 +732,7 @@ def list_oportunidades(
             FROM geo.lotes l
             JOIN geo.lote_zona lz ON lz.lote_id = l.id
             LEFT JOIN geo.lote_alerta la ON la.lote_id = l.id
+            LEFT JOIN geo.lote_cobertura_dl dl ON dl.lote_id = l.id
             WHERE (:bairro = '' OR l.bairro ILIKE :bairro)
               AND l.tipo = 'TERRITORIAL'
               AND lz.area_projecao_max_m2 IS NOT NULL
@@ -589,12 +744,13 @@ def list_oportunidades(
         {"bairro": bairro, "cohort_max": cohort_max, **_ALERTA_PARAMS},
     ).all()
 
-    ops: list[Oportunidade] = []
+    ops: list[tuple[float, Oportunidade]] = []
     for (lot_id,) in cand:
         ficha = _load_ficha(lot_id, conn)
         if ficha is None or ficha.score is None or ficha.vgv is None or ficha.residual is None:
             continue
-        ops.append(
+        ops.append((
+            residual_para_ranking(ficha.residual.residual_por_pavimento),
             Oportunidade(
                 lot_id=ficha.id,
                 logradouro=ficha.logradouro,
@@ -606,22 +762,24 @@ def list_oportunidades(
                 gap_pct=ficha.residual.gap_pct,
                 cabe_no_bolso=ficha.residual.cabe_no_bolso,
                 score=ficha.score,
-            )
-        )
-    ops.sort(key=lambda o: o.residual_total, reverse=True)
-    return ops[:limit]
+            ),
+        ))
+    # Sorted on one floor basis for every lot: orla floors stay in the ficha, not in the order.
+    ops.sort(key=lambda par: par[0], reverse=True)
+    return [o for _, o in ops[:limit]]
 
 
 @router.get("/lots/{lot_id}/pdf")
 def get_lot_pdf(
     lot_id: int,
+    premissas: Premissas = Depends(premissas_query),
     plano: str = Depends(get_optional_plan),  # freemium: ver nota em list_oportunidades
     conn: Connection = Depends(get_conn),
 ) -> Response:
     """Ficha do lote em PDF (com VGV) — levável ao comitê. Feature paga."""
     if limits_for(plano).pdf_mes == 0:
         raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, "ficha em PDF disponível nos planos pagos")
-    ficha = _load_ficha(lot_id, conn)
+    ficha = _load_ficha(lot_id, conn, premissas)
     if ficha is None:
         raise HTTPException(status_code=404, detail="lote não encontrado")
     pdf = build_ficha_pdf(ficha)

@@ -54,6 +54,18 @@ export function FiltersBar({ bairros, value, onChange }: Props) {
         </div>
       </fieldset>
 
+      <label className="field-check">
+        <input
+          type="checkbox"
+          checked={value.semAlerta}
+          onChange={(e) => set({ semAlerta: e.target.checked })}
+        />
+        <span>
+          Ocultar lotes com alerta
+          <small>construção, água, pátio ou estacionamento, APP, área protegida, gleba</small>
+        </span>
+      </label>
+
       <label className="field">
         <span className="field-k">Ordenar por</span>
         <select value={value.sort} onChange={(e) => set({ sort: e.target.value as LotSort })}>

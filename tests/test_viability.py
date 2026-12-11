@@ -436,3 +436,54 @@ def test_pavimentos_do_lote_orla_usa_a_tangente():
 
 def test_pavimentos_do_lote_fora_da_orla_usa_a_premissa():
     assert pavimentos_do_lote(None) == (PAVIMENTOS_PREMISSA_PADRAO, "premissa")
+
+
+# ───────── cost readings, break-even price, ±10% band, CUB drift, premises ─────────
+def test_residual_custo_pct_vgv_e_equilibrio():
+    from src.api.viability import estimar_residual, estimar_vgv
+
+    vgv = estimar_vgv(100.0, 9000.0, pavimentos=4, eficiencia=0.8)
+    res = estimar_residual(vgv, custo_obra_m2=2760.0, margem_alvo=0.20)
+    assert res.custo_obra_total == pytest.approx(400.0 * 2760.0)
+    assert res.custo_obra_pct_vgv == pytest.approx(2760.0 / (0.8 * 9000.0))
+    # fator = 1 − 0.16 − 0.20 = 0.64 → 2760 / (0.8 × 0.64) ≈ 5.390,6
+    assert res.preco_equilibrio_m2 == pytest.approx(2760.0 / (0.8 * 0.64))
+    # At the break-even price the residual is zero.
+    vgv_eq = estimar_vgv(100.0, res.preco_equilibrio_m2, pavimentos=4, eficiencia=0.8)
+    assert estimar_residual(vgv_eq, custo_obra_m2=2760.0).residual_total == pytest.approx(0.0, abs=1e-6)
+
+
+def test_residual_sensibilidade_custo():
+    from src.api.viability import estimar_residual, estimar_vgv
+
+    vgv = estimar_vgv(100.0, 9000.0, pavimentos=4)
+    base = estimar_residual(vgv, custo_obra_m2=2760.0)
+    menor = estimar_residual(vgv, custo_obra_m2=2760.0 * 0.9)
+    maior = estimar_residual(vgv, custo_obra_m2=2760.0 * 1.1)
+    assert base.residual_total_custo_menor == pytest.approx(menor.residual_total)
+    assert base.residual_total_custo_maior == pytest.approx(maior.residual_total)
+
+
+def test_equilibrio_none_quando_custos_comem_o_vgv():
+    from src.api.viability import preco_equilibrio_m2
+
+    assert preco_equilibrio_m2(2760.0, 0.8, 0.0) is None
+    assert preco_equilibrio_m2(2760.0, 0.8, -0.1) is None
+
+
+def test_variacao_cub_mai_out_2026():
+    from src.api.viability import variacao_cub
+
+    periodo, anual = variacao_cub()
+    assert periodo == pytest.approx(1727.12 / 1692.01 - 1)       # ≈ 2,08%
+    assert anual == pytest.approx((1727.12 / 1692.01) ** (12 / 5) - 1)  # ≈ 5,1% a.a.
+
+
+def test_premissas_validas_e_invalidas():
+    from src.api.viability import Premissas
+
+    assert Premissas().padrao
+    assert not Premissas(custo_obra_m2=3000.0).padrao
+    for kw in ({"custo_obra_m2": 100.0}, {"margem_alvo": 0.9}, {"eficiencia": 0.1}):
+        with pytest.raises(ValueError):
+            Premissas(**kw)

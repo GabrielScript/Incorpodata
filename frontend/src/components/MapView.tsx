@@ -47,17 +47,24 @@ const STYLE: StyleSpecification = {
 
 // Cor do lote: vago (o alvo) mais escuro que construído. O recorte hoje é sempre só vagos, mas
 // a expressão segue valendo se a API devolver construídos. Vago com alerta (construção, água,
-// rio, faixa de preservação ou gleba — src/api/lots.py `_ALERTA_SQL`) em âmbar: o motivo está na ficha.
+// rio, faixa de preservação, área protegida ou gleba — src/api/lots.py `_ALERTA_SQL`) em âmbar: o
+// motivo está na ficha.
 const VAGO: ExpressionSpecification = ['==', ['get', 'tipo'], 'TERRITORIAL']
 const ALERTA: ExpressionSpecification = ['boolean', ['get', 'alerta'], false]
 const SELECIONADO: ExpressionSpecification = ['boolean', ['feature-state', 'selected'], false]
+// Saved in the landbank (feature-state set from the browser's landbank): light green, over any other.
+const SALVO: ExpressionSpecification = ['boolean', ['feature-state', 'saved'], false]
 const COR_LOTE = {
   vago: '#7c878d',
   construido: '#b7bec2',
   alerta: '#c77d12',
+  salvo: '#8fe3a8',
 } as const
+const COR_SALVO_LINHA = '#2f8f4e'
 const FILL_COLOR: ExpressionSpecification = [
   'case',
+  SALVO,
+  COR_LOTE.salvo,
   ALERTA,
   COR_LOTE.alerta,
   VAGO,
@@ -68,19 +75,21 @@ const FILL_COLOR: ExpressionSpecification = [
 // Paint do lote, reusado no addLayer e no toggle (fonte única — não duplicar expressão).
 // No mapa: cheio e colorido (legibilidade). No satélite: quase só contorno branco, pra a
 // imagem do terreno aparecer por baixo do polígono — o contorno do lote com alerta segue âmbar.
-const FILL_MAP: ExpressionSpecification = ['case', SELECIONADO, 0.6, 0.22]
-const FILL_SAT: ExpressionSpecification = ['case', SELECIONADO, 0.18, 0]
+const FILL_MAP: ExpressionSpecification = ['case', SELECIONADO, 0.6, SALVO, 0.75, 0.22]
+const FILL_SAT: ExpressionSpecification = ['case', SELECIONADO, 0.18, SALVO, 0.45, 0]
 const LINE_COLOR_MAP: ExpressionSpecification = [
   'case',
   SELECIONADO,
   '#0b3d39',
+  SALVO,
+  COR_SALVO_LINHA,
   ALERTA,
   COR_LOTE.alerta,
   '#516068',
 ]
-const LINE_COLOR_SAT: ExpressionSpecification = ['case', ALERTA, '#f5b041', '#ffffff']
-const LINE_WIDTH_MAP: ExpressionSpecification = ['case', SELECIONADO, 2.5, ALERTA, 1, 0.5]
-const LINE_WIDTH_SAT: ExpressionSpecification = ['case', SELECIONADO, 3, 1.2]
+const LINE_COLOR_SAT: ExpressionSpecification = ['case', SALVO, COR_LOTE.salvo, ALERTA, '#f5b041', '#ffffff']
+const LINE_WIDTH_MAP: ExpressionSpecification = ['case', SELECIONADO, 2.5, SALVO, 1.5, ALERTA, 1, 0.5]
+const LINE_WIDTH_SAT: ExpressionSpecification = ['case', SELECIONADO, 3, SALVO, 2.2, 1.2]
 
 /** Liga o basemap escolhido e ajusta o polígono do lote a ele. Chamado no `load` (estado
  *  inicial) e no toggle: o efeito do toggle não roda antes de o mapa ficar pronto. */
@@ -121,14 +130,18 @@ interface Props {
   /** Centroide [lng, lat] do lote selecionado (da ficha): localiza o lote quando o polígono
    *  dele não está no recorte carregado (outro bairro/filtro). */
   selectedCenter: [number, number] | null
+  /** Lots saved in the landbank: painted light green. */
+  savedIds: number[]
   onSelect: (id: number) => void
 }
 
-export function MapView({ data, tilesUrl, selectedId, selectedCenter, onSelect }: Props) {
+export function MapView({ data, tilesUrl, selectedId, selectedCenter, savedIds, onSelect }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MLMap | null>(null)
   const readyRef = useRef(false)
   const selRef = useRef<number | null>(null) // id com feature-state 'selected' aplicado
+  const salvosRef = useRef<Set<number>>(new Set()) // ids com feature-state 'saved' aplicado
+  const savedIdsRef = useRef(savedIds)
   const pinRef = useRef<maplibregl.Marker | null>(null)
   const framedRef = useRef(false) // câmera já enquadrou algo nesta montagem do mapa
   // Últimas props, p/ os handlers do mapa (criados uma vez) não lerem valor velho.
@@ -157,12 +170,28 @@ export function MapView({ data, tilesUrl, selectedId, selectedCenter, onSelect }
     selIdRef.current = selectedId
     centerRef.current = selectedCenter
     satelliteRef.current = satellite
+    savedIdsRef.current = savedIds
   })
+
+  // Saved lots in both sources: diff against what is painted (feature-state survives setData/setTiles).
+  function paintSaved(m: MLMap) {
+    const novos = new Set(savedIdsRef.current)
+    for (const { source, sourceLayer } of FONTES) {
+      for (const id of salvosRef.current) {
+        if (!novos.has(id)) m.setFeatureState({ source, sourceLayer, id }, { saved: false })
+      }
+      for (const id of novos) {
+        if (!salvosRef.current.has(id)) m.setFeatureState({ source, sourceLayer, id }, { saved: true })
+      }
+    }
+    salvosRef.current = novos
+  }
 
   // Destaque do lote selecionado nas duas fontes (feature-state; sobrevive a setData/setTiles).
   function paintSelected(m: MLMap) {
     for (const { source, sourceLayer } of FONTES) {
-      if (selRef.current != null) m.removeFeatureState({ source, sourceLayer, id: selRef.current })
+      // Only the 'selected' key: without it MapLibre wipes every state of the lot, 'saved' included.
+      if (selRef.current != null) m.removeFeatureState({ source, sourceLayer, id: selRef.current }, 'selected')
       if (selIdRef.current != null) {
         m.setFeatureState({ source, sourceLayer, id: selIdRef.current }, { selected: true })
       }
@@ -221,6 +250,7 @@ export function MapView({ data, tilesUrl, selectedId, selectedCenter, onSelect }
       const data = dataRef.current
       if (src && data) src.setData(data)
       paintSelected(m)
+      paintSaved(m)
       // Voltando pra aba com um lote aberto (vindo de Oportunidades/Landbank): vai até ele.
       if (selIdRef.current != null) locateSelected(m)
       else if (data) {
@@ -279,6 +309,13 @@ export function MapView({ data, tilesUrl, selectedId, selectedCenter, onSelect }
     ;(m.getSource(FONTE_TILES.source) as VectorTileSource | undefined)?.setTiles([tilesUrl])
   }, [tilesUrl])
 
+  // landbank mudou (salvou/removeu um lote): repinta o verde
+  useEffect(() => {
+    const m = mapRef.current
+    if (!m || !readyRef.current) return
+    paintSaved(m)
+  }, [savedIds])
+
   // seleção mudou (clique no mapa/lista, ou lote aberto de outra aba)
   useEffect(() => {
     const m = mapRef.current
@@ -321,6 +358,11 @@ export function MapView({ data, tilesUrl, selectedId, selectedCenter, onSelect }
         {legenda.construido && (
           <span>
             <i className="sw" style={{ background: COR_LOTE.construido }} /> Construído
+          </span>
+        )}
+        {savedIds.length > 0 && (
+          <span title="Lotes que você salvou no landbank">
+            <i className="sw" style={{ background: COR_LOTE.salvo, outline: `1px solid ${COR_SALVO_LINHA}` }} /> Salvo
           </span>
         )}
         {legenda.alerta && (

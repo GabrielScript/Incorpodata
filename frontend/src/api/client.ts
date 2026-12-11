@@ -1,5 +1,5 @@
 import type { FeatureCollection } from 'geojson'
-import type { LandbankItem, LotFicha, Oportunidade } from './types'
+import type { LandbankItem, LotFicha, Oportunidade, PremissasFicha } from './types'
 
 const BASE = '/api'
 
@@ -85,6 +85,9 @@ export interface LotFilters {
   bairro: string // '' = todos os bairros
   areaMin: string // texto do input; vazio = sem limite
   areaMax: string
+  // Hide vacant lots with an alert (building, water, paved yard/parking, APP, protected area,
+  // gleba). On by default: the map shows the lots that hold up as vacant and buildable.
+  semAlerta: boolean
   sort: LotSort
 }
 
@@ -115,6 +118,7 @@ function recorteParams(f: Omit<LotFilters, 'sort'>): URLSearchParams {
   })
   if (f.areaMin.trim()) p.set('area_min', f.areaMin.trim())
   if (f.areaMax.trim()) p.set('area_max', f.areaMax.trim())
+  if (f.semAlerta) p.set('sem_alerta', 'true')
   return p
 }
 
@@ -129,14 +133,25 @@ export function listLots(f: LotFilters): Promise<LotCollection> {
 export const lotTilesUrl = (f: Omit<LotFilters, 'sort'>) =>
   `${window.location.origin}${BASE}/tiles/lotes/{z}/{x}/{y}.pbf?${recorteParams(f).toString()}`
 
-export const getLot = (id: number) => json<LotFicha>(`${BASE}/lots/${id}`)
+/** Query string das premissas da ficha (só as que o usuário mudou). */
+export function premissasQuery(p?: PremissasFicha): string {
+  const q = new URLSearchParams()
+  if (p?.custo_obra_m2 != null) q.set('custo_obra_m2', String(p.custo_obra_m2))
+  if (p?.margem_alvo != null) q.set('margem_alvo', String(p.margem_alvo))
+  if (p?.eficiencia != null) q.set('eficiencia', String(p.eficiencia))
+  const s = q.toString()
+  return s ? `?${s}` : ''
+}
+
+export const getLot = (id: number, p?: PremissasFicha) =>
+  json<LotFicha>(`${BASE}/lots/${id}${premissasQuery(p)}`)
 
 // Ranking de oportunidades por valor residual (público enquanto o gate de planos está off).
 export const listOportunidades = (bairro: string, limit = 20) =>
   req<Oportunidade[]>(`${BASE}/oportunidades?bairro=${encodeURIComponent(bairro)}&limit=${limit}`)
 
 // PDF da ficha (rota pública; abre direto no navegador).
-export const lotPdfUrl = (id: number) => `${BASE}/lots/${id}/pdf`
+export const lotPdfUrl = (id: number, p?: PremissasFicha) => `${BASE}/lots/${id}/pdf${premissasQuery(p)}`
 
 // ───────── landbank (pipeline de lotes salvos, no navegador de cada um) ─────────
 // Sem login, cada pessoa tem a própria lista no localStorage deste navegador: ninguém vê a
@@ -163,6 +178,8 @@ export const ESTAGIO_LABELS: Record<Estagio, string> = {
 }
 
 const LANDBANK_KEY = 'incorpodata_landbank'
+/** Fired on every landbank change, so the map repaints saved lots without a reload. */
+export const LANDBANK_MUDOU = 'incorpodata:landbank'
 
 function lbRead(): LandbankItem[] {
   try {
@@ -180,7 +197,11 @@ function lbWrite(items: LandbankItem[]): void {
   } catch {
     throw new Error('o navegador não deixou salvar (modo anônimo ou armazenamento cheio)')
   }
+  window.dispatchEvent(new Event(LANDBANK_MUDOU))
 }
+
+/** Ids of the saved lots (sync: the map paints them as soon as the page opens). */
+export const savedLotIds = (): number[] => lbRead().map((i) => i.lote_id)
 
 export const listLandbank = async (): Promise<LandbankItem[]> => lbRead()
 

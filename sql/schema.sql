@@ -49,9 +49,28 @@ CREATE TABLE IF NOT EXISTS geo.lote_alerta (
   pct_agua       numeric NOT NULL,        -- % dentro de rio/lagoa/área alagada (MassasDagua)
   corta_rio      boolean NOT NULL,        -- eixo de rio (Rios) atravessa o lote
   pct_app        numeric NOT NULL DEFAULT 0, -- % in the APP strip: water + 30 m around water and rivers
+  pct_protegida  numeric NOT NULL DEFAULT 0, -- % inside an integral-protection UC or municipal park
+  protegida_nome text,                       -- the protected area covering most of the lot
   calculado_em   timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE geo.lote_alerta ADD COLUMN IF NOT EXISTS pct_app numeric NOT NULL DEFAULT 0;
+ALTER TABLE geo.lote_alerta ADD COLUMN IF NOT EXISTS pct_protegida numeric NOT NULL DEFAULT 0;
+ALTER TABLE geo.lote_alerta ADD COLUMN IF NOT EXISTS protegida_nome text;
+
+-- Land cover of the 2021 orthophoto on big vacant lots, from the DL model (offline run, loaded by
+-- src/ingest/cobertura_dl.py). Feeds the vacant-lot alerts: paved yards, parking, sheds, water.
+CREATE TABLE IF NOT EXISTS geo.lote_cobertura_dl (
+  lote_id         bigint PRIMARY KEY REFERENCES geo.lotes(id) ON DELETE CASCADE,
+  pct_edificacao  numeric NOT NULL,          -- % of the lot under buildings
+  pct_pavimento   numeric NOT NULL,          -- % paved (yards, parking, roads)
+  pct_construido  numeric NOT NULL,          -- edificação + pavimento
+  pct_agua        numeric NOT NULL,          -- % water (pond, lake, flooded)
+  pct_vegetacao   numeric NOT NULL,          -- % grass + trees
+  categoria       text,                      -- crossed with Sentinel-2 2021→2026 (construido_2021...)
+  foto_ano        smallint NOT NULL DEFAULT 2021,
+  rodada          text NOT NULL,             -- inference run, e.g. 2026-12-11
+  carregado_em    timestamptz NOT NULL DEFAULT now()
+);
 
 -- Histórico das atualizações do cadastro (src/ingest/sync_lotes.py --aplicar).
 CREATE TABLE IF NOT EXISTS geo.cadastro_sync (
@@ -143,6 +162,13 @@ CREATE TABLE IF NOT EXISTS market.anuncios (
 );
 CREATE INDEX IF NOT EXISTS idx_anuncios_geom  ON market.anuncios USING GIST (geom);
 CREATE INDEX IF NOT EXISTS idx_anuncios_ativo ON market.anuncios (ativo);
+-- Columns the land-listing collector writes (src/scrapers/portais/carga.py); they were dropped from
+-- this file by revert 502690a but still exist in Neon, so a fresh DB failed on the first load.
+ALTER TABLE market.anuncios ADD COLUMN IF NOT EXISTS tipo             text;
+ALTER TABLE market.anuncios ADD COLUMN IF NOT EXISTS business         text DEFAULT 'SALE';
+ALTER TABLE market.anuncios ADD COLUMN IF NOT EXISTS loc_aproximada   boolean;
+ALTER TABLE market.anuncios ADD COLUMN IF NOT EXISTS scraped_at       timestamptz;
+ALTER TABLE market.anuncios ADD COLUMN IF NOT EXISTS logradouro_texto text;
 
 -- ───────────────────────── Casamento anúncio → lote (enriquecimento) ─────────────────────────
 CREATE TABLE IF NOT EXISTS market.anuncio_lote (
