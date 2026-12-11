@@ -43,6 +43,7 @@ VARIACAO_TOTAL_MAX = 0.05
 REMOVIDOS_MAX = 0.02
 FRACAO_VAGOS = (0.05, 0.25)
 SEM_BAIRRO_MAX = 0.02
+VIRA_VAGO_MAX = 0.005  # built -> vacant flips, as a share of the new vacant lots (2026-12-10: 262 = 1.1%)
 # Geometria "mudou" se a diferença simétrica passa de 1 m² (ruído de ponto flutuante fica fora).
 GEOM_TOLERANCIA_M2 = 1.0
 
@@ -72,25 +73,42 @@ def tem_atributos(bruto: pd.DataFrame) -> bool:
 
 
 def completar_atributos(inscricoes: pd.Series, *fontes: pd.DataFrame) -> pd.DataFrame:
-    """Logradouro e tipo por inscrição, da 1ª fonte que tiver a inscrição (ordem = prioridade).
+    """Street name and tipo per inscription, column by column, from the first source that has a value.
 
-    Cada fonte tem colunas inscricao/logradouro/tipo; inscrição repetida numa fonte usa a 1ª
-    linha. Inscrição que nenhuma fonte conhece fica com logradouro/tipo nulos: sem tipo, o lote
-    não entra na lista de vagos (melhor do que chutar).
+    Sources are tried in order (order = priority); each has inscricao/logradouro/tipo columns and a
+    repeated inscription uses its first row. A null (or blank) value in one source falls through to the
+    next, so a WFS row with an empty TIPO_IMOVE does not erase the tipo the DB already holds. An
+    inscription no source knows keeps null logradouro/tipo: without a tipo the lot stays off the vacant
+    list (better than guessing).
     """
     out = pd.DataFrame(
         {"logradouro": pd.Series(pd.NA, index=inscricoes.index, dtype="string"),
          "tipo": pd.Series(pd.NA, index=inscricoes.index, dtype="string")}
     )
-    falta = pd.Series(True, index=inscricoes.index)
     for fonte in fontes:
         f = fonte.dropna(subset=["inscricao"]).drop_duplicates("inscricao").set_index("inscricao")
-        achou = falta & inscricoes.isin(f.index)
-        chaves = inscricoes[achou]
         for col in ("logradouro", "tipo"):
-            out.loc[achou, col] = f[col].reindex(chaves).astype("string").values
-        falta &= ~achou
+            valores = f[col].astype("string").str.strip()
+            valores = valores.mask(valores == "")
+            falta = out[col].isna()
+            out.loc[falta, col] = inscricoes[falta].map(valores).astype("string").values
     return out
+
+
+def manter_construidos(novo: gpd.GeoDataFrame, atual: pd.DataFrame) -> tuple[gpd.GeoDataFrame, int]:
+    """For a file without attributes: a lot the DB holds as PREDIAL stays PREDIAL when the WFS says TERRITORIAL.
+
+    The WFS attribute cut lags the portal in parts of the city. In the 2026-12-10 sync, 262 lots went
+    PREDIAL -> TERRITORIAL this way and 84% of them had a mapped building on them (11% of all vacant
+    lots do). Demolition is rare and a false vacant lot reaches the map and the ranking, while a false
+    built lot only hides one, so the built status wins. Returns the corrected frame and how many lots
+    were kept as built.
+    """
+    predial = set(atual.loc[atual["tipo"] == "PREDIAL", "inscricao"].dropna())
+    voltar = (novo["tipo"] == "TERRITORIAL") & novo["inscricao"].isin(predial)
+    out = novo.copy()
+    out.loc[voltar, "tipo"] = "PREDIAL"
+    return out, int(voltar.sum())
 
 
 def normalizar(bruto: gpd.GeoDataFrame, atributos: tuple[pd.DataFrame, ...] = ()) -> gpd.GeoDataFrame:
@@ -244,6 +262,13 @@ def validar(n_atual: int, novo: gpd.GeoDataFrame, diff: Diff) -> list[str]:
     vagos = (novo["tipo"] == "TERRITORIAL").mean()
     if not FRACAO_VAGOS[0] <= vagos <= FRACAO_VAGOS[1]:
         problemas.append(f"fração de vagos {vagos:.1%} fora de {FRACAO_VAGOS[0]:.0%}–{FRACAO_VAGOS[1]:.0%}")
+    det = diff.detalhe
+    vira_vago = int(((det["acao"] == "alterado") & (det["tipo_antes"] == "PREDIAL")
+                     & (det["tipo_depois"] == "TERRITORIAL")).sum()) if "tipo_antes" in det else 0
+    n_vagos = int((novo["tipo"] == "TERRITORIAL").sum())
+    if n_vagos and vira_vago / n_vagos > VIRA_VAGO_MAX:
+        problemas.append(f"{vira_vago} built lots would become vacant ({vira_vago / n_vagos:.1%} of the vacant "
+                         f"lots); limit {VIRA_VAGO_MAX:.1%}: demolition is rare, check the attribute source")
     sem_bairro = novo["bairro"].isna().mean()
     if sem_bairro > SEM_BAIRRO_MAX:
         problemas.append(f"{sem_bairro:.1%} dos lotes sem bairro; limite {SEM_BAIRRO_MAX:.0%}")
@@ -404,6 +429,8 @@ def main() -> None:
         print("arquivo sem logradouro/tipo: completando pela camada WFS e, na falta, pela base atual …")
         wfs = normalizar(ler_wfs())
         novo = normalizar(bruto, atributos=(wfs, atual))
+        novo, mantidos = manter_construidos(novo, atual)
+        print(f"  kept as PREDIAL (DB built, WFS vacant): {mantidos}")
         nomes = ("WFS", "base atual")
         origem = pd.Series("nenhuma", index=novo.index)
         for nome, fonte in reversed(list(zip(nomes, (wfs, atual)))):

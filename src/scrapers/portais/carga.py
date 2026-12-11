@@ -1,7 +1,8 @@
 """Load a collection snapshot into the database.
 
 Land (daily) → market.anuncios with a "seen set":
-  - every listing found today gets ultimo_visto = now() and ativo = true (new ones are inserted);
+  - every listing found in the run gets ultimo_visto = the run's start and ativo = true (new ones are
+    inserted); reloading an older snapshot never moves ultimo_visto back nor revives a dropped listing;
   - a portal whose run was COMPLETE deactivates its land listings unseen for DIAS_CARENCIA days;
   - any listing unseen for DIAS_MAX_SEM_VER days goes inactive, whatever its source (a source
     nobody refreshes is stale by definition).
@@ -31,10 +32,31 @@ TIPO_TERRENO_SQL = "(terreno|lote)"  # matches the land tipo labels already in m
 
 
 def portal_completo(completo_na_coleta: bool, n_hoje: int, n_anterior: int | None) -> bool:
-    """May this portal's run deactivate listings? Only if it finished every search and did not
-    shrink to less than half of the previous snapshot (a silent partial page load)."""
-    encolheu = bool(n_anterior) and n_hoje < QUEDA_MAX * n_anterior
-    return completo_na_coleta and not encolheu
+    """May this portal's run deactivate listings? Only if it finished every search, returned at
+    least one land listing and did not shrink to less than half of the baseline (a silent partial
+    page load, or a category the parser stopped recognising). Counts are LAND listings."""
+    encolheu = n_anterior is not None and n_hoje < QUEDA_MAX * n_anterior
+    return completo_na_coleta and n_hoje > 0 and not encolheu
+
+
+def _terrenos(itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [r for r in itens if r.get("type") == TIPO_TERRENO and r.get("url")]
+
+
+def linha_de_base(caminho: Path, fonte: str) -> int | None:
+    """Land count of `fonte` in the latest earlier full snapshot where that portal was complete and
+    returned land listings. An incomplete or empty day never becomes the baseline, so two broken
+    days in a row cannot switch the shrink guard off. None = no such snapshot yet."""
+    pasta_dia = caminho.parent
+    dias = sorted((p for p in pasta_dia.parent.iterdir() if p.is_dir() and p.name < pasta_dia.name), reverse=True)
+    for dia in dias:
+        arq = dia / caminho.name
+        if not arq.exists():
+            continue
+        rp = json.loads(arq.read_text(encoding="utf-8")).get("portais", {}).get(fonte)
+        if rp and rp.get("completo") and (n := len(_terrenos(rp.get("itens", [])))):
+            return n
+    return None
 
 
 def snapshot_anterior(caminho: Path) -> dict[str, Any] | None:
@@ -62,7 +84,7 @@ _UPSERT_ANUNCIO = text(
        CASE WHEN :lat IS NOT NULL AND :lon IS NOT NULL
             THEN ST_Transform(ST_SetSRID(ST_MakePoint(:lon, :lat), 4326), 31985) END,
        :tipo, 'SALE', :aprox, :scraped_at,
-       true, now(), now())
+       true, :visto, :visto)
     ON CONFLICT (fonte, fonte_id) DO UPDATE SET
       url = EXCLUDED.url, titulo = EXCLUDED.titulo, preco = EXCLUDED.preco,
       area_anunc_m2 = EXCLUDED.area_anunc_m2, bairro_texto = EXCLUDED.bairro_texto,
@@ -71,7 +93,11 @@ _UPSERT_ANUNCIO = text(
       lon  = COALESCE(EXCLUDED.lon,  market.anuncios.lon),
       geom = COALESCE(EXCLUDED.geom, market.anuncios.geom),
       tipo = EXCLUDED.tipo, loc_aproximada = EXCLUDED.loc_aproximada,
-      scraped_at = EXCLUDED.scraped_at, ativo = true, ultimo_visto = now()
+      scraped_at = EXCLUDED.scraped_at,
+      -- a reloaded OLD snapshot must not revive or freshen a listing seen (or dropped) since
+      ativo = CASE WHEN EXCLUDED.ultimo_visto >= market.anuncios.ultimo_visto THEN true
+                   ELSE market.anuncios.ativo END,
+      ultimo_visto = GREATEST(market.anuncios.ultimo_visto, EXCLUDED.ultimo_visto)
     """
 )
 
@@ -79,7 +105,7 @@ _DESATIVA_PORTAL = text(
     f"""
     UPDATE market.anuncios SET ativo = false
     WHERE ativo AND fonte = :fonte AND tipo ~* '{TIPO_TERRENO_SQL}'
-      AND ultimo_visto < now() - make_interval(days => :dias)
+      AND ultimo_visto < CAST(:visto AS timestamptz) - make_interval(days => :dias)
     """
 )
 _DESATIVA_GERAL = text(
@@ -113,8 +139,8 @@ class RelatorioCarga:
         return "\n".join(linhas)
 
 
-def _linha_anuncio(r: dict[str, Any]) -> dict[str, Any]:
-    return {
+def _linha_anuncio(r: dict[str, Any], visto: datetime) -> dict[str, Any]:
+    return {"visto": visto,
         "fonte": r["source"], "fonte_id": r["id"], "url": r.get("url") or "",
         "titulo": r.get("title"), "preco": r.get("price"), "area": r.get("area_min"),
         "bairro": r.get("neighborhood"), "rua": r.get("street"),
@@ -123,13 +149,14 @@ def _linha_anuncio(r: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def carregar_terrenos(doc: dict[str, Any], anterior: dict[str, Any] | None, engine: Engine) -> RelatorioCarga:
+def carregar_terrenos(doc: dict[str, Any], base: dict[str, int | None], engine: Engine) -> RelatorioCarga:
+    """`base`: per portal, the land count of the last complete snapshot (linha_de_base)."""
     rel = RelatorioCarga("terrenos", {}, {}, {}, {})
+    visto = datetime.fromisoformat(doc["inicio"])  # the collection time, also when reloading a file
     with engine.begin() as conn:
         for fonte, rp in doc["portais"].items():
-            terrenos = [r for r in rp["itens"] if r.get("type") == TIPO_TERRENO and r.get("url")]
-            n_ant = len((anterior or {}).get("portais", {}).get(fonte, {}).get("itens", [])) or None
-            rel.completos[fonte] = portal_completo(rp["completo"], len(rp["itens"]), n_ant)
+            terrenos = _terrenos(rp["itens"])
+            rel.completos[fonte] = portal_completo(rp["completo"], len(terrenos), base.get(fonte))
             rel.vistos[fonte] = len(terrenos)
             if not terrenos:
                 continue
@@ -139,11 +166,11 @@ def carregar_terrenos(doc: dict[str, Any], anterior: dict[str, Any] | None, engi
                 {"f": fonte, "ids": ids},
             ).scalar_one()
             rel.novos[fonte] = len(ids) - ja
-            conn.execute(_UPSERT_ANUNCIO, [_linha_anuncio(r) for r in terrenos])
+            conn.execute(_UPSERT_ANUNCIO, [_linha_anuncio(r, visto) for r in terrenos])
         for fonte, ok in rel.completos.items():
             if ok:
                 rel.desativados_portal[fonte] = conn.execute(
-                    _DESATIVA_PORTAL, {"fonte": fonte, "dias": DIAS_CARENCIA}
+                    _DESATIVA_PORTAL, {"fonte": fonte, "dias": DIAS_CARENCIA, "visto": visto}
                 ).rowcount
         rel.desativados_geral = conn.execute(_DESATIVA_GERAL, {"dias": DIAS_MAX_SEM_VER}).rowcount
         rel.ativos_terreno = conn.execute(
@@ -161,11 +188,13 @@ def carregar_apartamentos(doc: dict[str, Any], engine: Engine) -> str:
     comps = dedup([c for c in (comp_from_record(r) for r in registros) if c])
     comps, rejeitados = filter_to_official(comps, fetch_bairros_canon())
     inicio = datetime.fromisoformat(doc["inicio"])
+    with engine.connect() as conn:
+        t0 = conn.execute(text("SELECT now()")).scalar_one()  # only rows THIS load touches get the date
     n = upsert(comps)
     with engine.begin() as conn:
         conn.execute(
-            text("UPDATE market.comps SET scraped_at = :ts WHERE carregado_em >= :ts"),
-            {"ts": inicio},
+            text("UPDATE market.comps SET scraped_at = :ts WHERE carregado_em >= :t0"),
+            {"ts": inicio, "t0": t0},
         )
     return f"comps: {n} apartamentos gravados ({rejeitados} fora dos bairros oficiais)"
 
@@ -176,5 +205,6 @@ def carregar_snapshot(caminho: Path) -> str:
     doc = json.loads(Path(caminho).read_text(encoding="utf-8"))
     engine = engine_producao()
     if doc["tipo"] == "terrenos":
-        return str(carregar_terrenos(doc, snapshot_anterior(Path(caminho)), engine))
+        base = {f: linha_de_base(Path(caminho), f) for f in doc["portais"]}
+        return str(carregar_terrenos(doc, base, engine))
     return carregar_apartamentos(doc, engine)

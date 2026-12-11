@@ -10,6 +10,7 @@ from src.ingest.sync_lotes import (
     atribuir_bairro,
     calcular_diff,
     completar_atributos,
+    manter_construidos,
     normalizar,
     resumo,
     tem_atributos,
@@ -204,3 +205,29 @@ def test_normalizar_formato_sem_atributos_e_sem_fontes_falha_alto():
     bruto = gpd.GeoDataFrame({"codicart": ["1"]}, geometry=[box(0, 0, 1, 1)], crs=SRID)
     with pytest.raises(ValueError, match="desc_logr"):
         normalizar(bruto)
+
+
+def test_completar_atributos_null_in_one_source_falls_through_per_column():
+    """A WFS row with a blank TIPO_IMOVE must not erase the tipo the DB holds (review 2026-12-11)."""
+    insc = pd.Series(["A", "B"])
+    wfs = _fonte([("A", "RUA WFS", None), ("B", None, "  ")])
+    base = _fonte([("A", "RUA BASE", "TERRITORIAL"), ("B", "RUA BASE B", "PREDIAL")])
+    out = completar_atributos(insc, wfs, base)
+    assert out["tipo"].tolist() == ["TERRITORIAL", "PREDIAL"]
+    assert out["logradouro"].tolist() == ["RUA WFS", "RUA BASE B"]
+
+
+def test_manter_construidos_blocks_built_to_vacant_but_lets_construction_through():
+    atual = _lotes([("A", "PREDIAL", 0), ("B", "TERRITORIAL", 30), ("C", "TERRITORIAL", 60)])
+    novo = _lotes([("A", "TERRITORIAL", 0), ("B", "PREDIAL", 30), ("C", "TERRITORIAL", 60), ("D", "TERRITORIAL", 90)])
+    out, n = manter_construidos(novo, atual)
+    assert out["tipo"].tolist() == ["PREDIAL", "PREDIAL", "TERRITORIAL", "TERRITORIAL"]
+    assert n == 1
+
+
+def test_validar_barra_muitos_construidos_virando_vagos():
+    atual = _lotes([(str(i), "TERRITORIAL" if i % 8 == 0 else "PREDIAL", i * 30) for i in range(400)])
+    novo = atual.copy()
+    novo.loc[[1, 2, 3], "tipo"] = "TERRITORIAL"  # 3 flips over ~53 vacant lots: far above the limit
+    problemas = validar(len(atual), novo, calcular_diff(atual, novo))
+    assert any("would become vacant" in p for p in problemas)

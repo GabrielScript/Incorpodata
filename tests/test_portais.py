@@ -1,7 +1,7 @@
 """Collector parsers and load rules (pure; synthetic pages, no network, no DB)."""
 import json
 
-from src.scrapers.portais.carga import portal_completo, snapshot_anterior
+from src.scrapers.portais.carga import linha_de_base, portal_completo, snapshot_anterior
 from src.scrapers.portais.parse import (
     TIPO_TERRENO,
     pagina_bloqueada,
@@ -211,3 +211,45 @@ def test_bloqueio_guarda_o_que_ja_leu_e_nao_conta_como_completo():
     res, novos = rodar_busca(nav, _busca(total=60), set(), None)
     assert [r["id"] for r in novos] == ["a", "b"]
     assert res.bloqueado and not res.completo
+
+
+def test_portal_with_zero_land_listings_never_deactivates():
+    assert not portal_completo(True, 0, None)  # e.g. OLX renamed the category: 0 land items, normal total
+
+
+def test_linha_de_base_skips_incomplete_and_empty_days(tmp_path):
+    import json
+
+    from src.scrapers.portais.parse import TIPO_TERRENO
+    def dia(nome, completo, n):
+        d = tmp_path / nome
+        d.mkdir()
+        itens = [{"id": str(i), "type": TIPO_TERRENO, "url": "u"} for i in range(n)]
+        (d / "terrenos.json").write_text(json.dumps({"portais": {"olx": {"completo": completo, "itens": itens}}}))
+        return d
+    dia("2026-12-08", True, 400)
+    dia("2026-12-09", False, 50)   # broken day
+    dia("2026-12-10", True, 0)     # empty day
+    hoje = dia("2026-12-11", True, 10)
+    assert linha_de_base(hoje / "terrenos.json", "olx") == 400
+    assert linha_de_base(hoje / "terrenos.json", "zap") is None
+
+
+def test_empty_page_is_read_again_before_it_counts_as_the_end():
+    class _NavLento(_NavFalso):
+        def abrir(self, url):
+            pag = int(url.rsplit("=", 1)[1])
+            if pag == 2 and not getattr(self, "ja", False):
+                self.ja = True
+                self.abertas += 1
+                return ""  # slow render: empty the first time
+            return super().abrir(url)
+    nav = _NavLento({1: ["a"], 2: ["b"], 3: ["c"]})
+    res, novos = rodar_busca(nav, _busca(total=None), set(), None)
+    assert [r["id"] for r in novos] == ["a", "b", "c"] and res.completo
+
+
+def test_id_repeated_within_a_page_is_kept_once():
+    nav = _NavFalso({1: ["a", "a", "b"]})
+    _, novos = rodar_busca(nav, _busca(total=None), set(), None)
+    assert [r["id"] for r in novos] == ["a", "b"]

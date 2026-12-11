@@ -1,7 +1,8 @@
 services:
   postgis:
-    image: postgis/postgis:16-3.4
-    container_name: terraiq-postgis
+    # Same major as production (Neon: Postgres 18 + PostGIS 3.6), so a pg_dump of prod restores as is.
+    image: postgis/postgis:18-3.6
+    container_name: incorpodata-postgis
     restart: unless-stopped
     # Credenciais vêm do .env (com defaults de dev). Postgres só aplica POSTGRES_*
     # na 1ª subida (volume vazio); trocar depois exige recriar o volume.
@@ -13,9 +14,12 @@ services:
       # Só localhost: não expõe o Postgres na rede/LAN (docker-patterns).
       - "127.0.0.1:5432:5432"
     volumes:
-      - terraiq_pg:/var/lib/postgresql/data
+      # 18+ images keep data in /var/lib/postgresql/<major>/docker: mount the parent (docker-library/postgres).
+      # The old Postgres 16 volume (terraiq_pg) is kept untouched below; 18 cannot read it.
+      - pg18:/var/lib/postgresql
       # aplica o schema automaticamente na primeira subida (volume vazio)
       - ./sql/schema.sql:/docker-entrypoint-initdb.d/99-schema.sql:ro
+    mem_limit: 1g  # RAM is the binding constraint on this machine
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -25,4 +29,5 @@ services:
       retries: 10
 
 volumes:
-  terraiq_pg:
+  terraiq_pg:   # Postgres 16 data (pre-2026-12-11), no longer mounted
+  pg18:

@@ -147,6 +147,7 @@ def rodar_busca(
     ultima = b.max_paginas
     sem_novos = 0
     parou_sozinha = False  # the search ran out (empty page or nothing new), not a page cap
+    releu = False  # an empty page is read twice before it counts as the end
     pagina = 1
     while pagina <= min(ultima, limite or ultima):
         try:
@@ -159,6 +160,10 @@ def rodar_busca(
             res.motivo = f"erro na página {pagina}: {type(exc).__name__}: {exc}"[:300]
             return res, novos
         regs, total = b.parser(html)
+        if not regs and total != 0 and not releu:
+            releu = True  # a slow render or an unrecognised challenge also parses to nothing
+            continue
+        releu = False
         res.paginas = pagina
         if total is not None and pagina == 1:
             res.total_portal = total
@@ -166,9 +171,11 @@ def rodar_busca(
                 ultima = 1
             elif b.confia_total:
                 ultima = min(b.max_paginas, max(1, math.ceil(total / b.por_pagina)))
-        frescos = [r for r in regs if r["id"] not in vistos]
-        for r in frescos:
-            vistos.add(r["id"])
+        frescos = []
+        for r in regs:  # also drops an id repeated within the same page (ZAP flight arrays)
+            if r["id"] not in vistos:
+                vistos.add(r["id"])
+                frescos.append(r)
         novos.extend(frescos)
         print(f"  {b.fonte}/{b.nome} pág {pagina}/{ultima}: {len(regs)} lidos, {len(frescos)} novos", flush=True)
         if total == 0 or not regs:
@@ -217,11 +224,13 @@ def coletar(tipo: str, visivel: bool = True, limite: int | None = None,
     return resultados
 
 
-def salvar(tipo: str, resultados: dict[str, ResultadoPortal], inicio: datetime) -> Path:
-    """Snapshot JSON of the run (written before any DB load)."""
+def salvar(tipo: str, resultados: dict[str, ResultadoPortal], inicio: datetime, parcial: bool = False) -> Path:
+    """Snapshot JSON of the run (written before any DB load). A test or portal-subset run goes to its
+    own time-stamped file, so it never replaces the day's full snapshot (the next day's baseline)."""
     pasta = DIR_COLETAS / inicio.astimezone().strftime("%Y-%m-%d")
     pasta.mkdir(parents=True, exist_ok=True)
-    caminho = pasta / f"{tipo}.json"
+    nome = f"{tipo}.parcial-{inicio.astimezone():%H%M%S}.json" if parcial else f"{tipo}.json"
+    caminho = pasta / nome
     doc = {
         "tipo": tipo,
         "inicio": inicio.isoformat(timespec="seconds"),
@@ -250,7 +259,7 @@ def main(argv: list[str] | None = None) -> int:
     inicio = datetime.now(UTC)
     portais = set(args.portais.split(",")) if args.portais else None
     resultados = coletar(args.tipo, limite=args.max_paginas, portais=portais)
-    caminho = salvar(args.tipo, resultados, inicio)
+    caminho = salvar(args.tipo, resultados, inicio, parcial=bool(args.max_paginas or portais))
     for f, r in resultados.items():
         print(f"{f}: {len(r.itens)} anúncios, completo={r.completo}", flush=True)
     print(f"snapshot: {caminho}", flush=True)

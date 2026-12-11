@@ -79,7 +79,7 @@ const ResultRow = memo(function ResultRow({
           {p.area_m2 != null && <>{fmtM2(p.area_m2)} · </>}
           {p.sigla ?? 's/ zona'}
           {p.alerta && (
-            <span className="row-alerta" title="Possível construção, água, rio ou gleba — veja a ficha">
+            <span className="row-alerta" title="Possível construção, água, preservação, área protegida ou gleba — veja a ficha">
               ⚠ alerta
             </span>
           )}
