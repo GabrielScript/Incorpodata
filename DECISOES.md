@@ -289,3 +289,9 @@ can be cited ("DECISOES 3").
     - Bug found while testing: deselecting a lot called `removeFeatureState` without a key, which
       wiped `saved` too. It now removes only `selected`.
     - The ficha button reads "Salvar lote" / "✓ Lote salvo" and knows when the lot is already saved.
+
+25. **Unsave a lot from its ficha** (Gabriel, 2026-12-11: "desmarcar na mesma tela, sem ir ao landbank").
+    - Saved lot: "✓ Lote salvo" + "Desmarcar"; unsaved: "Salvar lote". The state comes from the
+      landbank (same source as the green on the map), so it never disagrees with the board.
+    - A lot with notes or a stage past "triagem" asks once, inline ("Desmarcar mesmo" / "Manter
+      salvo"), because unsaving deletes them; a plain saved lot unsaves at once. No browser dialog.

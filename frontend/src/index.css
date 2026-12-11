@@ -997,6 +997,22 @@ button {
   border-color: var(--green-line);
   color: #0f3d22;
   opacity: 1;
+  white-space: nowrap;
+}
+.ficha .resumo > .actions .btn {
+  white-space: nowrap;
+}
+.unsave-confirm {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn-line);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 12.5px;
+}
+.unsave-confirm .actions {
+  margin-top: 8px;
 }
 .save-err {
   margin-top: 8px;

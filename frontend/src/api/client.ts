@@ -240,3 +240,12 @@ export async function patchLandbank(
 export async function removeLandbank(id: number): Promise<void> {
   lbWrite(lbRead().filter((x) => x.id !== id))
 }
+
+/** The landbank entry of a lot, if saved (the ficha uses it to unsave in place). */
+export const landbankDoLote = (loteId: number): LandbankItem | undefined =>
+  lbRead().find((i) => i.lote_id === loteId)
+
+/** Unsave a lot from its ficha (same effect as removing it on the Landbank board). */
+export async function removeLandbankLote(loteId: number): Promise<void> {
+  lbWrite(lbRead().filter((x) => x.lote_id !== loteId))
+}

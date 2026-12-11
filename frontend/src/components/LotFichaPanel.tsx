@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Fluxo, LotFicha, PremissasFicha, Residual, Restricao } from '../api/types'
-import { addLandbank, lotPdfUrl } from '../api/client'
+import { addLandbank, landbankDoLote, lotPdfUrl, removeLandbankLote } from '../api/client'
 import { GLOSSARY } from '../glossary'
 
 const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
@@ -83,7 +83,7 @@ export function LotFichaPanel({ lot, loading, error, premissas, onPremissas, sal
   )
 }
 
-type SaveState = 'idle' | 'saving' | 'saved' | 'error'
+type SaveState = 'idle' | 'busy' | 'confirmar' | 'error'
 
 function Resumo({
   lot,
@@ -103,12 +103,32 @@ function Resumo({
   const [save, setSave] = useState<SaveState>('idle')
   const [saveMsg, setSaveMsg] = useState<string | null>(null)
 
+  // Saved state comes from the landbank (prop `salvo`), so saving or unsaving anywhere shows here.
   async function onSaveLandbank() {
-    setSave('saving')
+    setSave('busy')
     setSaveMsg(null)
     try {
       await addLandbank(lot)
-      setSave('saved')
+      setSave('idle')
+    } catch (e) {
+      setSave('error')
+      setSaveMsg((e as Error).message)
+    }
+  }
+
+  // Unsave in place. A lot with notes or a stage past "triagem" asks once, inline: those go too.
+  async function onUnsave(confirmado = false) {
+    const item = landbankDoLote(lot.id)
+    const temTrabalho = item != null && (Boolean(item.notas?.trim()) || item.estagio !== 'triagem')
+    if (temTrabalho && !confirmado) {
+      setSave('confirmar')
+      return
+    }
+    setSave('busy')
+    setSaveMsg(null)
+    try {
+      await removeLandbankLote(lot.id)
+      setSave('idle')
     } catch (e) {
       setSave('error')
       setSaveMsg((e as Error).message)
@@ -275,19 +295,48 @@ function Resumo({
         </div>
       )}
       <div className="actions">
-        <button
-          className={`btn${salvo || save === 'saved' ? ' salvo' : ''}`}
-          onClick={onSaveLandbank}
-          disabled={salvo || save === 'saving' || save === 'saved'}
-          title="Guarda o lote no seu landbank e pinta ele de verde no mapa"
-        >
-          {salvo || save === 'saved' ? '✓ Lote salvo' : save === 'saving' ? 'salvando…' : 'Salvar lote'}
-        </button>
+        {salvo ? (
+          <>
+            <span className="btn salvo" role="status">
+              ✓ Lote salvo
+            </span>
+            <button
+              className="btn ghost"
+              onClick={() => void onUnsave()}
+              disabled={save === 'busy'}
+              title="Tira o lote do landbank e o verde do mapa"
+            >
+              Desmarcar
+            </button>
+          </>
+        ) : (
+          <button
+            className="btn"
+            onClick={() => void onSaveLandbank()}
+            disabled={save === 'busy'}
+            title="Guarda o lote no seu landbank e pinta ele de verde no mapa"
+          >
+            {save === 'busy' ? 'salvando…' : 'Salvar lote'}
+          </button>
+        )}
         <a className="btn ghost" href={lotPdfUrl(lot.id, premissas)} target="_blank" rel="noreferrer">
           PDF
         </a>
       </div>
-      {save === 'error' && <div className="save-err">Não salvou: {saveMsg}</div>}
+      {save === 'confirmar' && salvo && (
+        <div className="unsave-confirm" role="alert">
+          Este lote tem notas ou estágio no landbank, que serão apagados.
+          <div className="actions">
+            <button className="btn" onClick={() => void onUnsave(true)}>
+              Desmarcar mesmo
+            </button>
+            <button className="btn ghost" onClick={() => setSave('idle')}>
+              Manter salvo
+            </button>
+          </div>
+        </div>
+      )}
+      {save === 'error' && <div className="save-err">Não deu certo: {saveMsg}</div>}
     </div>
   )
 }
