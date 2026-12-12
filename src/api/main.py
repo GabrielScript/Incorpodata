@@ -20,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from src.api import access, contas
 from src.api.auth import router as auth_router
 from src.api.busca import router as busca_router
+from src.api.conjunto import router as conjunto_router
 from src.api.contas import router as contas_router
 from src.api.painel_proprietario import router as painel_router
 from src.api.feedback import router as feedback_router
@@ -71,6 +72,7 @@ async def security_headers(request: Request, call_next):
 
 
 app.include_router(lots_router)
+app.include_router(conjunto_router)
 app.include_router(auth_router)
 app.include_router(landbank_router)
 app.include_router(proprietarios_router)

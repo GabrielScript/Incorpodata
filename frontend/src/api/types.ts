@@ -341,3 +341,37 @@ export interface PainelProprietario {
 
 // ───────── feedback (src/api/feedback.py) ─────────
 export type TipoFeedback = 'sugestao' | 'problema' | 'elogio' | 'outro'
+
+/** A lot touching the open one (GET /api/lots/{id}/vizinhos). */
+export interface Vizinho {
+  id: number
+  logradouro: string | null
+  bairro: string | null
+  area_m2: number | null
+  sigla: string | null
+  vago: boolean
+  mesma_zona: boolean
+}
+
+/** One lot inside a joined site, with its owner's share of the joined "quanto pagar". */
+export interface LoteDoConjunto {
+  id: number
+  inscricao: string | null
+  logradouro: string | null
+  bairro: string | null
+  area_m2: number | null
+  sigla: string | null
+  direto: boolean
+  residual_sozinho: number | null
+  parte_area_pct: number
+  parte_residual: number | null
+}
+
+/** 2–4 adjacent lots studied as one site (POST /api/lots/conjunto). */
+export interface ConjuntoFicha {
+  ficha: LotFicha
+  lotes: LoteDoConjunto[]
+  residual_separados: number | null
+  ganho_residual: number | null
+  nota: string
+}

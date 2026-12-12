@@ -472,3 +472,30 @@ can be cited ("DECISOES 3").
       password typed twice without echo, with the sign-up rules (`problema_senha`) and bcrypt, and
       ends every session of that account. Tests: tests/test_contas.py (2 new, watched fail first).
     - Favicon: the brand mark as `frontend/public/favicon.svg` (the tab showed a 404).
+32. **Assemblage ("somar lotes vizinhos") with each owner's share; prod write fix** (Gabriel,
+    2026-12-12: "Prossiga" on the course gaps; "Mas se for de proprietários diferentes?").
+    - Autonomous pick: item 1 of docs/pesquisa/2026-12-12-cursos-viabilidade-terrenos.md.
+    - `POST /api/lots/conjunto` {ids: 2–4 distinct, + premises} and `GET /api/lots/{id}/vizinhos`
+      (src/api/conjunto.py). The lots must touch (≤ 1 m, cadastre slivers) and share one LUOS
+      zone; otherwise 422 with the reason. The joined site reuses the lot sheet calculation:
+      `_load_ficha` was split into the row query + `_montar_ficha`, and the comps radius now runs
+      around the union of the lots (identical for one lot).
+    - Aggregation: areas and LUOS footprint add up (footprint is linear: area × TO%); the orla
+      height comes from the lot nearest the sea; alerts are area-weighted. Honest consequence:
+      in this model joining lots adds little by itself (the real gains of assemblage, such as
+      frontage, garage layout and efficiency, are not modelled); the screen says so through the
+      "separados × juntos" line.
+    - Different owners: each lot shows its own "quanto pagar" alone and its share of the joined
+      one, split by land area (the usual basis of a barter per owner), with its inscrição for the
+      certidão. Owners stay out of the app (LGPD, DECISOES 26).
+    - Screen: "Somar lotes vizinhos" at the end of the sheet summary (SomarVizinhos.tsx): list of
+      touching lots (other-zone ones disabled, "com construção" flagged), up to 3 extra, result
+      with the per-owner table.
+    - Bug found while preparing the deploy: `engine_producao()` returns DATABASE_URL when set, so
+      `lote_score --destino-prod` and `contas --prod`, run with DATABASE_URL on the local copy as
+      documented, would have hit the LOCAL database. New `engine_neon()` (banco.py) always reads
+      Cloud Run's URL in memory; both flags use it (tests/test_banco_prod.py, watched fail).
+    - Tests: tests/test_conjunto.py (7, DB) and test_banco_prod.py (3); full suite 398 passed.
+    - Deploy authorized by Gabriel ("Pode fazer depois dessas features, o deploy"); NOT done yet
+      at this checkpoint. Neon read on 2026-12-12: app.users without the new columns, no
+      geo.lote_score, no app.feedback, 2 users. Runbook in session_state.

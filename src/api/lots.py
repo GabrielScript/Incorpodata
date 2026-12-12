@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Mapping
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -429,6 +431,26 @@ def _load_ficha(lot_id: int, conn: Connection, premissas: Premissas | None = Non
             {"id": lot_id},
         ).mappings().first()
 
+    listing = None
+    if lrow is not None:
+        listing = Listing(
+            anuncio_id=lrow["anuncio_id"],
+            fonte=lrow["fonte"],
+            preco=_f(lrow["preco"]),
+            area_anunc_m2=_f(lrow["area_anunc_m2"]),
+            preco_m2=_f(lrow["preco_m2"]),
+        )
+    return _montar_ficha(row, [lot_id], conn, premissas, listing)
+
+
+def _montar_ficha(
+    row: Mapping[str, Any], ids: list[int], conn: Connection, premissas: Premissas, listing: Listing | None,
+) -> LotFicha:
+    """Zoning, height, VGV, residual, cash flow and alerts from one cadastre row.
+
+    `row` is one lot (`_load_ficha`) or an assemblage aggregated as one site (`_load_conjunto`);
+    `ids` are the lots whose union sets the comps radius. Same numbers either way.
+    """
     viability = None
     if row["sigla"] is not None:
         viability = Viability(
@@ -464,16 +486,6 @@ def _load_ficha(lot_id: int, conn: Connection, premissas: Premissas | None = Non
         pavimentos_max=pavimentos_max(altura_orla) if altura_orla is not None else None,
     )
 
-    listing = None
-    if lrow is not None:
-        listing = Listing(
-            anuncio_id=lrow["anuncio_id"],
-            fonte=lrow["fonte"],
-            preco=_f(lrow["preco"]),
-            area_anunc_m2=_f(lrow["area_anunc_m2"]),
-            preco_m2=_f(lrow["preco_m2"]),
-        )
-
     # VGV: envelope (projeção térreo) × R$/m² mediano de APARTAMENTO (comps de venda).
     # Preferimos a mediana dos comps no RAIO do lote (micro-localização); caímos no bairro
     # quando o raio tem poucos comps. Faixa Q1–Q3 explícita p/ não fingir precisão de ponto.
@@ -489,9 +501,9 @@ def _load_ficha(lot_id: int, conn: Connection, premissas: Premissas | None = Non
               percentile_cont(0.25) WITHIN GROUP (ORDER BY c.preco_m2) AS q1,
               percentile_cont(0.75) WITHIN GROUP (ORDER BY c.preco_m2) AS q3,
               count(*) AS n
-            FROM market.comps c, geo.lotes l
-            WHERE l.id = :id
-              AND c.tipo = 'Apartamento' AND c.business = 'SALE'
+            FROM market.comps c,
+                 (SELECT ST_Union(geom) AS geom FROM geo.lotes WHERE id = ANY(:ids)) l
+            WHERE c.tipo = 'Apartamento' AND c.business = 'SALE'
               AND c.geom IS NOT NULL
               -- pino aproximado de portal (dezenas de anúncios no mesmo ponto) distorce a
               -- mediana espacial: fora do raio; segue valendo p/ a mediana de bairro (view)
@@ -500,7 +512,7 @@ def _load_ficha(lot_id: int, conn: Connection, premissas: Premissas | None = Non
               AND ST_DWithin(c.geom, l.geom, :raio_m)
             """
         ),
-        {"id": lot_id, "raio_m": RAIO_COMPS_M},
+        {"ids": ids, "raio_m": RAIO_COMPS_M},
     ).mappings().first()
     # Mesma normalização das siglas (upper + só A-Z0-9) — dispensa unaccent.
     prow = conn.execute(
@@ -715,8 +727,12 @@ def _ficha_resposta(lot_id: int, premissas: Premissas, plano: str, conn: Connect
     if ficha is None:
         raise HTTPException(status_code=404, detail="lote não encontrado")
     ficha.proprietario_direto = oferta_do_lote(conn, lot_id)
-    # Gate freemium: tier sem vgv_detalhado vê a ficha, mas VGV e residual viram teaser
-    # bloqueado (são as saídas de DECISÃO — "quanto vende" e "quanto pagar").
+    return esconde_por_plano(ficha, plano)
+
+
+def esconde_por_plano(ficha: LotFicha, plano: str) -> LotFicha:
+    """Gate freemium: tier sem vgv_detalhado vê a ficha, mas VGV e residual viram teaser
+    bloqueado (são as saídas de DECISÃO — "quanto vende" e "quanto pagar")."""
     if not limits_for(plano).vgv_detalhado:
         if ficha.vgv is not None:
             ficha.vgv = None

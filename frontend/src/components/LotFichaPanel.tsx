@@ -5,6 +5,7 @@ import { abrirPdf, addLandbank, baixarFichaXlsx, landbankDoLote, removeLandbankL
 import { CARTORIOS_JP, ONR_CERTIDAO_URL, textoPedidoCertidao } from '../certidao'
 import { GLOSSARY } from '../glossary'
 import { Icone } from './Icone'
+import { SomarVizinhos } from './SomarVizinhos'
 
 const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
@@ -326,6 +327,7 @@ function Resumo({
           {v.usos_obs}
         </div>
       )}
+      <SomarVizinhos key={lot.id} lot={lot} premissas={premissas} />
       <div className="actions">
         {salvo ? (
           <>

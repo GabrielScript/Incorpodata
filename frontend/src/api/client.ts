@@ -1,5 +1,13 @@
 import type { FeatureCollection } from 'geojson'
-import type { LandbankItem, LotFicha, Oportunidade, PremissasFicha, TipoFeedback } from './types'
+import type {
+  ConjuntoFicha,
+  LandbankItem,
+  LotFicha,
+  Oportunidade,
+  PremissasFicha,
+  TipoFeedback,
+  Vizinho,
+} from './types'
 
 export const BASE = '/api'
 
@@ -243,6 +251,21 @@ export function gravarPremissas(p: PremissasFicha): void {
 
 export const getLot = (id: number, p?: PremissasFicha) =>
   req<LotFicha>(`${BASE}/lots/${id}/ficha`, postPremissas(p))
+
+/** Lots touching this one: candidates to join into one site. */
+export const getVizinhos = (id: number) => json<Vizinho[]>(`${BASE}/lots/${id}/vizinhos`)
+
+/** Viability of 2–4 adjacent lots as one site, with each owner's share. Premises go in the body. */
+export const getConjunto = (ids: number[], p?: PremissasFicha) =>
+  req<ConjuntoFicha>(
+    `${BASE}/lots/conjunto`,
+    postJson({
+      ids,
+      custo_obra_m2: p?.custo_obra_m2 ?? undefined,
+      margem_alvo: p?.margem_alvo ?? undefined,
+      eficiencia: p?.eficiencia ?? undefined,
+    }),
+  )
 
 // Ranking de oportunidades por valor residual (público enquanto o gate de planos está off).
 export const listOportunidades = (bairro: string, limit = 20) =>

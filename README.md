@@ -29,112 +29,120 @@ A LUOS de JP **não** usa "área × coeficiente de aproveitamento". O que cabe n
 - **altura / nº de pavimentos = ESPACIAL**: faixa de **500m da orla** (Anexo III) + **IPHAEP** (centro histórico) — não é número por zona.
 - **usos** dependem da **hierarquia viária** (Anexo IV: local/coletora/arterial/expressa).
 
+## The app today (December 2026)
 
+IncorpoData is a sign-in web app for real-estate developers (incorporadoras) in João Pessoa. A
+developer describes the land it wants in one sentence; the app ranks the city's ~19,500 vacant,
+zoned lots without alerts and shows the best one first, with what can be built, the potential VGV
+and how much to pay for the land. Landowners have their own accounts to offer land directly.
 
-## Stack
-- **Dados/ingest:** Python 3.12 — `geopandas` (ingest geo), `Playwright` (scraping leve).
-- **DB:** PostgreSQL + **PostGIS** (Docker) — join espacial é o coração. SRID interno 31985; a API reprojeta p/ 4326 (mapa).
-- **API:** **FastAPI** (Python) — serve dados do lote + regra de viabilidade. JWT (`python-jose`), bcrypt (`passlib`).
-- **Frontend:** **Vite + React + TypeScript + MapLibre GL JS** (`frontend/`). App logado, sem SEO → Next descartado.
-- **Migrations:** **Alembic** para o schema `app` (stateful: users, landbank).
+Product truth lives in `PRODUCT.md`, the visual system in `DESIGN.md`, every decision with its
+reason in `DECISOES.md`.
 
-## Aplicação (app)
-Spec completa: `docs/superpowers/specs/2026-06-15-terraiq-app-design.md`. Responde, por lote: **(1) o que cabe construir** (envelope LUOS), depois **(2) melhor uso** e **(3) valor residual** (fases 2-3).
+### Screens (`frontend/src/`)
+- **Onboarding / sign-in** (`Onboarding.tsx`, `AuthForms.tsx`): what the app does in three steps,
+  login and sign-up. Sign-up asks who the person is: incorporadora (starts *pendente* until the
+  CNPJ is checked) or landowner (active at once, reaches only the owner panel).
+- **Buscar** (home, `BuscaView.tsx`): one prompt in the middle of the screen plus optional filters
+  (bairros, area, land budget, near the beach, verified direct owner). The answer is a deck of up to
+  10 lots, one at a time (`ResultadoDeck.tsx`): satellite view of the lot, rank, score, "Quanto
+  pagar" (residual land value), VGV, land / VGV, ground-floor footprint, why it ranked and what
+  needs attention; ← → move through the ten; "Ver em lista" shows them all.
+- **Explorar**: map of the vacant lots (MapLibre, vector tiles) with filters; "Ocultar lotes com
+  alerta" and "Só proprietário direto" start unchecked.
+- **Oportunidades**: top of a bairro by residual land value.
+- **Lot sheet** (drawer or side panel, `LotFichaPanel.tsx`): cadastre, LUOS zoning, setbacks, orla
+  height (tangent line, TAC 09/12/2026), VGV with the Q1–Q3 range, residual land value, cost reading
+  (construction cost ÷ VGV, break-even price, ±10% cost), monthly cash flow (IRR, NPV, peak exposure,
+  payback, MOIC), market VSO, alerts, certidão dossier, verified owner offer, the developer's own
+  premises (cost, margin, efficiency), save to landbank, PDF and Excel.
+- **Somar lotes vizinhos** (in the sheet, `SomarVizinhos.tsx`): pick up to 3 touching lots of the
+  same LUOS zone and see the joined site: summed area and footprint, the orla height of the lot
+  nearest the sea, "quanto pagar" for the set, separated × joined, and each owner's share (split by
+  land area, with the lot's inscrição).
+- **Landbank**: kanban by stage (triagem → análise → opção → due diligence → adquirido/descartado),
+  notes, Excel export. Kept in the browser, per account (never sent to the server to be stored).
+- **Feedback** and **Sobre** (method, sources with dates, privacy, limits).
+- **Owner panel** (`PainelProprietario.tsx`) and the public form at `/proprietario`: an owner
+  offers a lot with consent; it shows in the app as "proprietário direto verificado" after the
+  check. Owners get the lot's technical sheet without any price.
 
 ### API (`src/api/`)
-- `GET /api/health` — healthcheck.
-- `GET /api/bairros` — lista de bairros.
-- `GET /api/lots` — lotes como **GeoJSON FeatureCollection** para o mapa. Filtros: `bairro`, `only_vacant` (só TERRITORIAL/vagos), `area_min`/`area_max`, `sort`, `limit`. (`a_venda` existe, mas a camada de anúncios está **desligada** — ver abaixo.)
-- `GET /api/lots/{id}` — **ficha do lote**: cadastro + viabilidade (TO/TAP, projeção térreo, permeável, recuos, usos) + restrição de altura (rótulo orla/IPHAEP/barreira) + anúncio casado (se houver) + **VGV potencial** (envelope × R$/m² mediano de apartamento do bairro).
-- `GET /api/lots/{id}/pdf` — **ficha em PDF** (ReportLab) com o VGV em destaque, levável ao comitê.
-- `GET /api/oportunidades` — **ranking** do recorte por **valor residual** (quanto vale pagar), feature paga. O IncorpoScore ainda é calculado e devolvido, mas **não ordena nem aparece na UI**: sem anúncio casado, 3 dos 4 eixos eram quase só o preço/m² do bairro relido.
-- **Anúncios de terreno (`market.anuncios`) desligados por default** (`ANUNCIOS_ATIVOS=0`): sem scraper agendado o dado envelhece e um lote "à venda" já vendido queima credibilidade. Schema, scraper e casamento continuam; religar com `ANUNCIOS_ATIVOS=1` quando houver frescor garantido.
-- **Auth** (`/api/auth`): `register` · `login` (JWT) · `me`. bcrypt + rate-limit por IP + erro genérico (não revela se e-mail existe). **Registro por convite:** `register` exige `invite_code` válido (env `REGISTER_INVITE_CODE`, 1+ códigos por vírgula); env vazio/ausente = registro **fechado**. Lógica pura testada em `tests/test_auth_invite.py`. **Sem uso pelo frontend desde 09/2026** (app aberto, ver abaixo); fica para quando os planos pagos forem ligados.
-- **Landbank** (`/api/landbank`): CRUD do pipeline de lotes salvos, **escopado por usuário**. Estágios: `triagem → analise → opcao → due_diligence → adquirido/descartado`. Também sem uso pelo frontend hoje — o landbank vive no navegador.
-- Viabilidade pura e testada em `src/api/viability.py` (a altura em JP é **espacial**, não vem da zona) — `tests/test_viability.py`.
-- **VGV** (`estimar_vgv`, puro/testado): `projeção_térreo × eficiência × R$/m² mediano do bairro`. Headline sólido = **VGV/pavimento** (independe de altura); total usa premissa de pavimentos. R$/m² vem de `market.comps` (comps de venda raspados, bairro canonizado contra `geo.lotes`) via view `market.preco_m2_bairro` (mediana/Q1/Q3/N, outliers saneados).
+Everything under `/api` sits behind the account gate (`access.py`, `contas.py`) except account
+routes, the owner panel, feedback and the public owner form, which check the session themselves.
+The gate is always on in Cloud Run; locally it is on only with `EXIGE_CONTA=1`.
 
-### Frontend (`frontend/src/`)
-- **Oportunidades** (home) — top-20 do recorte ordenado por valor residual, com VGV e % terreno/VGV; clique abre a ficha.
-- **Explorar** — mapa de lotes (MapLibre) + barra de filtros + lista de resultados.
-- **Ficha do lote** — painel com cadastro, viabilidade, **VGV**, **valor residual** e restrição de altura; botões **+ landbank** e **PDF**.
-- **Landbank** — board (kanban) por estágio: mover, anotar e remover lotes salvos. Fica no `localStorage` do navegador de cada pessoa (`incorpodata_landbank`): privado, sem conta, mas não sincroniza entre aparelhos.
-- **Sem login:** o app é aberto — quem tem o link acessa tudo (Explorar, Oportunidades, PDF, Landbank). A UI de login (`AuthModal`) saiu em 09/2026; o backend de auth continua disponível.
+| Route | What it does |
+|---|---|
+| `POST /api/contas/registro` · `entrar` · `sair` · `GET eu` | Accounts: bcrypt, session in an HttpOnly cookie (JWT), brute-force brakes, generic errors. |
+| `POST /api/busca` · `GET /api/busca/bairros` | Prompt search: DeepSeek turns the sentence into validated criteria (rule parser as fallback); SQL ranks `geo.lote_score`. The prompt is masked and never logged. |
+| `GET /api/lots` · `GET /api/tiles/lotes/{z}/{x}/{y}.pbf` · `GET /api/bairros` | Map: GeoJSON list and vector tiles of the vacant lots, filters `bairro`, `area_min/max`, `sem_alerta`, `so_direto`. |
+| `GET /api/lots/{id}` · `POST /api/lots/{id}/ficha` | Lot sheet at default or user premises (premises in the body, never in the URL). |
+| `POST /api/lots/{id}/pdf` · `POST /api/lots/{id}/xlsx` | Sheet as PDF (ReportLab) or Excel (with the monthly cash flow). |
+| `GET /api/lots/{id}/vizinhos` · `POST /api/lots/conjunto` | Touching lots; viability of 2–4 adjacent lots of one zone as one site, with each owner's share. |
+| `GET /api/oportunidades` | Top of a bairro by residual value. |
+| `POST /api/landbank/xlsx` | Landbank export (the list comes from the browser). |
+| `POST /api/proprietarios/ofertas` · `GET /api/painel-proprietario` | Owner offers (public, with consent) and the owner's own panel. |
+| `POST /api/feedback` | Messages from signed-in accounts. |
 
-### Schema `app` (Alembic — `migrations/`)
-- `app.users` (auth B2B) · `app.landbank_items` (lote salvo + estágio + notas, enum `app.estagio_lote`).
-- _Pendente da spec:_ `app.saved_searches`, `app.error_reports` (feature "⚑ reportar erro").
+Core calculations are pure and tested: `viability.py` (envelope, orla height, VGV, residual),
+`fluxo.py` (cash flow), `busca/` (criteria, rules, ranking).
 
+### Data (PostgreSQL + PostGIS, SRID 31985)
+- `geo.lotes` (Filipeia cadastre, 02/10/2026), `geo.lote_zona` (LUOS footprint), `geo.lote_restricao`
+  (orla, IPHAEP, barreira), `geo.lote_alerta` (built-up, water, river, APP, protected area),
+  `geo.lote_cobertura_dl` (deep-learning land cover), `geo.lote_score` (prompt search ranking,
+  rebuilt with `python -m src.ingest.lote_score`).
+- `market.comps` (apartment sales comps, July 2026), `market.oferta_proprietario` (owner offers).
+- `app.users` (accounts), `app.feedback`.
+- Schema changes are SQL files in `sql/migrations/` (`*.up.sql` / `*.down.sql`), applied to the
+  database **before** deploying the code that reads them.
 
+## Stack
+- **Data / ingest:** Python 3.12, geopandas, Playwright (light scraping), PyTorch (land-cover model, offline).
+- **Database:** PostgreSQL + PostGIS (Docker locally; Neon in production).
+- **API:** FastAPI, SQLAlchemy 2.0 (< 2.1), passlib/bcrypt, python-jose, ReportLab, openpyxl; DeepSeek
+  (`deepseek-flash`) for reading the prompt.
+- **Frontend:** Vite + React 18 + TypeScript + MapLibre GL JS; fonts Inter and Source Serif 4.
 
+## Production
+- Cloud Run (project `incorpodata-app`, region `southamerica-east1`, service `incorpodata`) with the
+  built frontend served by the API; database on Neon.
+- Live revision on 2026-12-12: `incorpodata-00078-gul` (main `5438362`, before the prompt search and
+  accounts). The new version is committed and waiting for its deploy (runbook in `DECISOES.md` item 29
+  and `deploy/prep_neon_20261212.py`).
+- Deploy: new tables and columns in Neon first, then `gcloud run deploy --source <clean copy>
+  --no-traffic --tag candidato`, test the candidate URL, then `update-traffic --to-latest`. Env changes
+  only with `--update-env-vars` (never `--set-env-vars`). Secrets (`DATABASE_URL`, `JWT_SECRET`,
+  `DEEPSEEK_API_KEY`) live only in the Cloud Run env.
+- Account support: `python -m src.ingest.contas --listar | --aprovar ID | --bloquear ID |
+  --nova-senha ID` (add `--prod` for Neon). Feedback: `python -m src.ingest.feedback`.
 
-## Updates — 2026-12-11
-
-### Developer metrics on the lot sheet
-Checked against the developer workbook `Viabilidade de incorporação.xlsx` (Premissas / Fluxo / Indicadores).
-- **Cost side** (`estimar_residual`, pure and tested): construction cost ÷ VGV (reference 40–55%), the
-  **break-even sale price** per private m² where the residual is zero, and the residual with the construction
-  cost at **±10%**.
-- **Cost drift:** CUB-PB R8-N May → Oct/2026, 1,692.01 → 1,727.12 (+2.08%, ~5.1% a year). It stands in for a
-  budget standard deviation, which needs the builder's own finished-job budgets.
-- **User premises:** `POST /api/lots/{id}/ficha` and `POST /api/lots/{id}/pdf` take a JSON body with
-  `custo_obra_m2` (500–20,000), `margem_alvo` (0–0.6) and `eficiencia` (0.3–1); out of range or unknown field →
-  422. Never in the URL (Cloud Run logs keep URLs); the `GET` routes always use the defaults. The ficha form keeps only the changed fields in localStorage
-  (`incorpodata:premissas`). The ranking (`/api/oportunidades`) keeps the defaults.
-- **Cash flow** (`src/api/fluxo.py`, pure and tested): monthly port of the workbook with IRR, NPV at a 15%
-  hurdle rate, peak cash exposure, payback, ROI on exposure (profit ÷ peak exposure) and MOIC. Land at month 0 =
-  the matched listing's asking price, else the residual (then profit = target margin × VGV, tested).
-- **Sales speed:** market VSO for João Pessoa, 4.67% a month (Índice Creci 360°, CRECI-PB, Sep/2026), shown next
-  to the sales premise (30% at launch + 24 months). At 4.67% a month, 90% of a fresh stock takes ~48 months, so
-  the default pace is optimistic.
-
-### Cleaner map
-- **DL land cover alerts:** `geo.lote_cobertura_dl` (migration `sql/migrations/20261211_cobertura_dl`, loader
-  `python -m src.ingest.cobertura_dl [--aplicar]`) holds the 2021-orthophoto land cover of 2,569 big vacant lots.
-  A lot more than 25% built-up/paved (yards, parking, sheds) or under water now raises an alert (+76 lots).
-- **"Ocultar lotes com alerta"** (on by default; API `sem_alerta=true`): the map and the list show 19,963 of the
-  22,920 vacant lots. Limit: the DL covers lots ≥ 1,000 m² only, and the photo is from 2021.
-- **Saved lots:** "Salvar lote" / "✓ Lote salvo" + "Desmarcar" on the ficha (asks first when the lot has notes
-  or a stage); saved lots are painted light green on the map (MapLibre feature-state `saved`). The brand
-  "Incorpo" is light green too.
-
-### Production notes
-- Access has a single shared password (`ACCESS_PASSWORD`) since 2026-12-10, so the "Sem login" lines above are
-  outdated.
-- Deploy code with `gcloud run deploy --source . --no-traffic --tag candidato`, test the candidate URL, then
-  `update-traffic --to-latest`. Never `--set-env-vars` (it replaces the whole env). A new table the code reads must
-  exist in the database **before** the deploy.
-
-### Open items
-- One login per developer company (tenant), private data kept apart, logged support access.
-- Unlotted land layer (glebas and Atlantic Forest remnants outside the cadastre, ~66 km² of the zoned city, most
-  of it ZEPA): proposed, not started.
-- Street View preview on the ficha (Static API, needs a key and billing): offered, not started.
-
-## Produção
-- **No ar:** https://incorpodata-550574336825.southamerica-east1.run.app — projeto GCP `incorpodata-app`, região `southamerica-east1`, banco Neon (free).
-- **Redeploy:** `PROJECT=incorpodata-app DATABASE_URL='<neon-url>' JWT_SECRET='<segredo>' bash deploy/deploy_cloudrun.sh` (runbook em `deploy/DEPLOY.md`).
-- **Acesso:** aberto, sem login — basta o link. O Landbank salva no navegador de cada pessoa.
-
-## Como rodar
-```bash
-# 1) Banco PostGIS (schema aplicado automaticamente na 1ª subida)
-cp .env.example .env                       # credenciais de dev já funcionam
-docker compose up -d                       # 127.0.0.1:5432
-
-# 2) Python + carga da base geo/zoneamento (precisa de data/raw + config/luos_parametros.csv)
-python -m venv .venv && .venv\Scripts\activate
-pip install -r requirements.txt
-python -m src.pipeline.load_all            # data/raw + LUOS -> geo.* (idempotente)
-
-# 3) API
-uvicorn src.api.main:app --reload          # http://localhost:8000/docs
-
-# 4) Frontend (outro terminal)
-cd frontend && npm install && npm run dev  # http://localhost:5173
+## How to run (local)
+One command on Windows, from the repo root:
+```powershell
+.\abrir_local.ps1              # database (docker), API on :8000 and site on :5173, opens the browser
+.\abrir_local.ps1 -Aprovar     # list accounts and approve one
+.\abrir_local.ps1 -NovaSenha 3 # set a password for account #3
+.\abrir_local.ps1 -Parar       # stop everything
 ```
+It reads `DATABASE_URL` and `DEEPSEEK_API_KEY` from `.env` (the API does not read `.env` by itself)
+and refuses to start if the database is not local. The local database is a copy of production
+(`python -m src.db.copia_local`).
 
-**Atualizar o cadastro de lotes (Filipeia)** sem trocar ids (links e landbank seguem valendo):
+By hand:
+```bash
+docker compose up -d                       # PostGIS on 127.0.0.1:5432
+pip install -r requirements.txt
+uvicorn src.api.main:app --reload          # http://localhost:8000/docs (export DEEPSEEK_API_KEY first)
+cd frontend && npm install && npm run dev  # http://localhost:5173 (proxies /api to :8000)
+```
+Tests: `python -m pytest` (database tests need `INCORPODATA_DB_TESTS=1` and the local copy; they
+delete accounts under `@exemplo-teste.com.br`).
+
+## Atualizar o cadastro de lotes (Filipeia)
+
+Sem trocar ids (links e landbank seguem valendo):
 baixe o `Lotes.zip` novo no portal (manual: o portal bloqueia robôs) e rode
 ```bash
 python -m src.ingest.sync_lotes --zip data/raw/Lotes.zip            # simula: diff + relatório em data/sync/
@@ -159,7 +167,3 @@ reais) casados a lotes de Bancários, para o app mostrar preço + "cabe Y" no t�
 docker exec -i terraiq-postgis psql -U terraiq < sql/seed_demo_anuncios.sql
 # remover:  docker exec terraiq-postgis psql -U terraiq -c "DELETE FROM market.anuncios WHERE fonte='exemplo';"
 ```
-
-
-
-

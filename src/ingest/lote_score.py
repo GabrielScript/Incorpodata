@@ -135,9 +135,9 @@ def main(argv: list[str] | None = None) -> int:
 
     origem = get_engine()
     if args.destino_prod:
-        from src.scrapers.portais.banco import engine_producao
+        from src.scrapers.portais.banco import engine_neon
 
-        destino = engine_producao()
+        destino = engine_neon()  # Neon even with DATABASE_URL on the local copy (origem)
     else:
         destino = origem
     inicio = time.monotonic()

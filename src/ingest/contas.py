@@ -23,9 +23,9 @@ from sqlalchemy.engine import Connection, Engine
 
 def engine_para(prod: bool) -> Engine:
     if prod:
-        from src.scrapers.portais.banco import engine_producao
+        from src.scrapers.portais.banco import engine_neon
 
-        return engine_producao()
+        return engine_neon()
     from src.db.database import get_engine
 
     return get_engine()
