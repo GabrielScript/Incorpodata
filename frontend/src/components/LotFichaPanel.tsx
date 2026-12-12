@@ -6,6 +6,7 @@ import { CARTORIOS_JP, ONR_CERTIDAO_URL, textoPedidoCertidao } from '../certidao
 import { GLOSSARY } from '../glossary'
 import { Icone } from './Icone'
 import { SomarVizinhos } from './SomarVizinhos'
+import { StreetViewPreview } from './StreetViewPreview'
 
 const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
@@ -173,17 +174,7 @@ function Resumo({
         {lot.bairro ?? '—'} · {m2(lot.area_geom_m2)} · {v?.sigla ?? 's/ zona'}
       </div>
 
-      {lot.centroid && (
-        <a
-          className="streetview-link"
-          href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lot.centroid[1]},${lot.centroid[0]}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Abre o Google Street View na localização do lote (nova aba)"
-        >
-          📍 Ver na rua (Street View)
-        </a>
-      )}
+      <StreetViewPreview lotId={lot.id} centroid={lot.centroid} />
 
       {lot.proprietario_direto && <DonoDireto d={lot.proprietario_direto} residual={residual} />}
 

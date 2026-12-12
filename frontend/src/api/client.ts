@@ -5,6 +5,7 @@ import type {
   LotFicha,
   Oportunidade,
   PremissasFicha,
+  StreetViewInfo,
   TipoFeedback,
   Vizinho,
 } from './types'
@@ -254,6 +255,10 @@ export const getLot = (id: number, p?: PremissasFicha) =>
 
 /** Lots touching this one: candidates to join into one site. */
 export const getVizinhos = (id: number) => json<Vizinho[]>(`${BASE}/lots/${id}/vizinhos`)
+
+/** Nearest street photo of the lot (free metadata check); the image itself comes from
+ * `${BASE}/streetview/imagem`, fetched by the server with its key. */
+export const getStreetView = (id: number) => json<StreetViewInfo>(`${BASE}/lots/${id}/streetview`)
 
 /** Viability of 2–4 adjacent lots as one site, with each owner's share. Premises go in the body. */
 export const getConjunto = (ids: number[], p?: PremissasFicha) =>

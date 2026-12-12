@@ -28,6 +28,7 @@ from src.api.landbank import router as landbank_router
 from src.api.landbank_xlsx import router as landbank_xlsx_router
 from src.api.lots import router as lots_router
 from src.api.proprietarios import router as proprietarios_router
+from src.api.streetview import router as streetview_router
 
 app = FastAPI(title="IncorpoData API", version="0.1.0")
 
@@ -81,6 +82,7 @@ app.include_router(busca_router)
 app.include_router(painel_router)
 app.include_router(feedback_router)
 app.include_router(landbank_xlsx_router)
+app.include_router(streetview_router)
 
 
 @app.get("/api/health")

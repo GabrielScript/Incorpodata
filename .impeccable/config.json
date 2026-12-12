@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "roboto",
+        "createdAt": "2026-12-12T21:41:19.373Z",
+        "reason": "Google Maps attribution under the Street View preview: Google's attribution rules specify Roboto (falls back to sans-serif; not loaded). DECISOES 34."
+      }
+    ]
+  }
+}

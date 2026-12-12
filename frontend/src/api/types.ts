@@ -375,3 +375,13 @@ export interface ConjuntoFicha {
   ganho_residual: number | null
   nota: string
 }
+
+/** Street View preview of a lot (GET /api/lots/{id}/streetview). */
+export interface StreetViewInfo {
+  disponivel: boolean
+  motivo: 'desligado' | 'sem_foto' | 'limite' | 'erro' | null
+  pano: string | null
+  heading: number | null
+  data: string | null // "YYYY-MM" of the photo
+  distancia_m: number | null
+}

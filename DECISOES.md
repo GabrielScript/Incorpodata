@@ -519,3 +519,33 @@ can be cited ("DECISOES 3").
       incorpodata-00078-gul=100` (old code ignores the new columns and tables; it still has
       ACCESS_PASSWORD).
     - From now on users need an account; the shared ACCESS_PASSWORD no longer gates anything.
+
+34. **Street View preview in the lot sheet** (Gabriel, 2026-12-12: "yes, build the Street View
+    preview").
+    - Google terms checked on 2026-12-12 (Street View Static API policies, updated 2026-12-09):
+      Google Maps content may not be stored or cached by us; only the panorama id may be kept.
+      So the first plan (cache each lot's image) was dropped: nothing is stored on the server.
+    - Prices (core services pricing list, 2026-12-12): Street View Metadata is free with no cap;
+      Static Street View has 10,000 free images a month, then US$ 7 per 1,000.
+    - `src/api/streetview.py`: `GET /api/lots/{id}/streetview` runs the free metadata call
+      (nearest outdoor panorama within 60 m of the lot's point) and returns the panorama id, the
+      heading that faces the lot (none when the panorama is on the point), the photo month and the
+      distance. `GET /api/streetview/imagem?pano=&heading=` fetches the 640x360 image with the
+      server's key (the key never reaches the browser) and passes Google's max-age on as
+      `private`; without one, `private, no-store`. Both sit behind the account gate.
+    - Cost brake: `STREETVIEW_LIMITE_DIA` images per instance per UTC day (default 300); past it
+      the metadata route says "limite" and the sheet shows only the link. The hard cap is a daily
+      quota in the Cloud console. Errors log only the exception type (a requests error message can
+      carry the URL, and so the key).
+    - No `GOOGLE_MAPS_API_KEY` → feature off, Google is never called, the sheet keeps the old
+      "Ver na rua" link. Prod has no key yet.
+    - Screen: `StreetViewPreview.tsx` replaces the link block: photo (fades in), caption
+      "Google Maps · foto de mai/2023 · tirada a ~24 m do lote" ("Google Maps" untranslated, 12 px,
+      #5e5e5e as the attribution rules ask), the photo and the link open that panorama facing the
+      lot; "Sem foto de rua a até 60 m do lote" when there is none.
+    - Tests: tests/test_streetview.py (20, no network, no DB); full suite 378 passed. Browser check
+      on the local app with Google mocked (photo, caption, links) and with the feature off (link
+      only).
+    - To turn it on: enable `street-view-image-backend.googleapis.com` in incorpodata-app, create a
+      key restricted to that API, set a daily quota, then `--update-env-vars GOOGLE_MAPS_API_KEY=...`
+      on a deploy (waits for Gabriel's go).
