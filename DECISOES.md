@@ -499,3 +499,23 @@ can be cited ("DECISOES 3").
     - Deploy authorized by Gabriel ("Pode fazer depois dessas features, o deploy"); NOT done yet
       at this checkpoint. Neon read on 2026-12-12: app.users without the new columns, no
       geo.lote_score, no app.feedback, 2 users. Runbook in session_state.
+
+33. **Deploy of 2026-12-12 done; API image was missing `requests`** (Gabriel authorized the deploy
+    after item 32).
+    - Neon, before the deploy: migrations 20261212_contas, _lote_score and _feedback applied (one
+      transaction each); geo.lote_score copied from the local copy (19,539 rows); both existing
+      accounts (#1, #3) are active incorporadoras.
+    - First candidate (rev 00081-ceh) did not start: src/busca/llm.py imports `requests`, which
+      `requirements-api.txt` (the only file the Cloud Run image installs) did not list. Added
+      `requests>=2.31` there (UNCOMMITTED, for Gabriel). Checked in a clean venv with only
+      requirements-api.txt that `src.api.main` imports.
+    - DEEPSEEK_API_KEY passed with `--update-env-vars` on the candidate deploy itself (no extra
+      revision with old code). Env now has 6 vars.
+    - Rev incorpodata-00082-cuq (HEAD 539f5a0 + the requirements fix): smoke 17/17 on the candidate
+      and again on the public URL (health, 401 without session, index, favicon, public owner form
+      422, contas/eu, lots, ficha GET/POST premises, extra field 422, PDF, Excel, vizinhos,
+      conjunto 233001+232998 with shares summing to 1, busca via DeepSeek, oportunidades, tile).
+      Traffic 100% to it, tag removed. Rollback: `update-traffic --to-revisions
+      incorpodata-00078-gul=100` (old code ignores the new columns and tables; it still has
+      ACCESS_PASSWORD).
+    - From now on users need an account; the shared ACCESS_PASSWORD no longer gates anything.
