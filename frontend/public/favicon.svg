@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- The brand mark from LOGO.jpeg (same paths as MarcaIso in PlantaIso.tsx), on the forest field. -->
+  <rect width="32" height="32" rx="7" fill="#0f2a1f"/>
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.6">
+    <path stroke="#46b06d" d="M16 30 L30 23 L16 16 L2 23 Z M9 26.5 L23 19.5 M9 19.5 L23 26.5"/>
+    <path stroke="#d8b64a" d="M10 22 V15 L13 13.5 L16 15 V22 M16 22 V11 L19.5 9.3 L23 11 V20.5 M16 11 L19.5 12.7 L23 11 M19.5 12.7 V21.5 M10 15 L13 16.5 L16 15"/>
+    <path stroke="#d8b64a" d="M19.5 8.2 C18.6 6.6 16.8 5.4 16.8 3.6 A2.7 2.7 0 1 1 22.2 3.6 C22.2 5.4 20.4 6.6 19.5 8.2 Z"/>
+  </g>
+</svg>

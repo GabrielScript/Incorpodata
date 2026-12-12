@@ -197,3 +197,35 @@ def test_cli_aprova_conta(cli):
     assert cli_contas.main(["--aprovar", str(conta_id)]) == 0
     contas.limpa_cache()
     assert cli.get("/api/bairros").status_code == 200
+
+
+@DB
+def test_cli_nova_senha_troca_a_senha_e_encerra_as_sessoes(cli, monkeypatch):
+    from src.ingest import contas as cli_contas
+
+    email = _email()
+    cli.post("/api/contas/registro", json=_incorporadora(email))
+    _aprovar(email)
+    conta_id = cli.get("/api/contas/eu").json()["id"]
+    digitadas = iter(["nova-senha-do-suporte", "nova-senha-do-suporte"])
+    monkeypatch.setattr(cli_contas.getpass, "getpass", lambda *_: next(digitadas))
+    assert cli_contas.main(["--nova-senha", str(conta_id)]) == 0
+    contas.limpa_cache()
+    assert cli.get("/api/contas/eu").status_code == 401  # the old session ended
+    assert cli.post("/api/contas/entrar", json={"email": email, "senha": "terreno-bom-2026"}).status_code == 401
+    assert cli.post("/api/contas/entrar", json={"email": email, "senha": "nova-senha-do-suporte"}).status_code == 204
+
+
+@DB
+def test_cli_nova_senha_recusa_senha_fraca_ou_diferente(cli, monkeypatch):
+    from src.ingest import contas as cli_contas
+
+    email = _email()
+    cli.post("/api/contas/registro", json=_incorporadora(email))
+    conta_id = cli.get("/api/contas/eu").json()["id"]
+    for primeira, segunda in (("123456789012", "123456789012"), ("senha-boa-2026", "senha-boa-2027")):
+        digitadas = iter([primeira, segunda])
+        monkeypatch.setattr(cli_contas.getpass, "getpass", lambda *_: next(digitadas))
+        with pytest.raises(SystemExit):
+            cli_contas.main(["--nova-senha", str(conta_id)])
+    assert cli.get("/api/contas/eu").status_code == 200  # nothing changed

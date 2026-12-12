@@ -5,6 +5,8 @@
     python -m src.ingest.contas --bloquear ID      # ends every session at once
     python -m src.ingest.contas --reativar ID
     python -m src.ingest.contas --sair-de-todos ID # ends every session, keeps the account
+    python -m src.ingest.contas --nova-senha ID    # support: set a new password (typed twice,
+                                                   # never echoed) and end every session
 
 Add `--prod` to run against production (DATABASE_URL read from Cloud Run, in memory). Sessions
 of a blocked account end within 60 s (the API's account cache).
@@ -12,6 +14,7 @@ of a blocked account end within 60 s (the API's account cache).
 from __future__ import annotations
 
 import argparse
+import getpass
 import sys
 
 from sqlalchemy import text
@@ -52,10 +55,30 @@ def listar(conn: Connection, status: str | None) -> None:
         )
 
 
-def _muda(conn: Connection, conta_id: int, sql: str) -> None:
-    n = conn.execute(text(sql), {"i": conta_id}).rowcount
+def _muda(conn: Connection, conta_id: int, sql: str, extra: dict | None = None) -> None:
+    n = conn.execute(text(sql), {"i": conta_id} | (extra or {})).rowcount
     if n != 1:
         raise SystemExit(f"conta #{conta_id} não encontrada")
+
+
+def nova_senha(conn: Connection, conta_id: int) -> None:
+    """Support resets a password: same rules and hash as sign-up; every open session ends."""
+    from src.api import security
+    from src.api.contas import problema_senha
+
+    email = conn.execute(text("SELECT email FROM app.users WHERE id = :i"), {"i": conta_id}).scalar()
+    if email is None:
+        raise SystemExit(f"conta #{conta_id} não encontrada")
+    senha = getpass.getpass("Nova senha: ")
+    if getpass.getpass("Repita a senha: ") != senha:
+        raise SystemExit("as senhas não conferem; nada mudou")
+    if problema := problema_senha(senha, email):
+        raise SystemExit(f"{problema}; nada mudou")
+    _muda(
+        conn, conta_id,
+        "UPDATE app.users SET senha_hash = :h, sessao_versao = sessao_versao + 1 WHERE id = :i",
+        {"h": security.hash_senha(senha)},
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--bloquear", type=int, metavar="ID")
     g.add_argument("--reativar", type=int, metavar="ID")
     g.add_argument("--sair-de-todos", type=int, metavar="ID")
+    g.add_argument("--nova-senha", type=int, metavar="ID")
     ap.add_argument("--status", choices=("pendente", "ativo", "bloqueado"))
     ap.add_argument("--prod", action="store_true", help="banco de produção (Neon)")
     args = ap.parse_args(argv)
@@ -87,6 +111,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.reativar is not None:
             _muda(conn, args.reativar, "UPDATE app.users SET status = 'ativo', ativo = true WHERE id = :i")
             print(f"conta #{args.reativar} reativada")
+        elif args.nova_senha is not None:
+            nova_senha(conn, args.nova_senha)
+            print(f"conta #{args.nova_senha}: senha trocada (sessões encerradas)")
         else:
             _muda(conn, args.sair_de_todos, "UPDATE app.users SET sessao_versao = sessao_versao + 1 WHERE id = :i")
             print(f"conta #{args.sair_de_todos}: todas as sessões encerradas")

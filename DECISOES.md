@@ -460,3 +460,15 @@ can be cited ("DECISOES 3").
       impeccable-documenter from the built code.
     - Line endings: files touched here keep the endings their git index copy uses (several earlier
       files had flipped CRLF/LF and showed whole-file diffs; aligned, content unchanged).
+31. **Opening the local app; support password reset** (Gabriel, 2026-12-12: "Não consigo abrir o
+    incorpodata atualizado").
+    - Cause: the new version exists only on this machine (commits 06d101d/e5ab160, not deployed;
+      prod is still rev 00078-gul) and the local database, API and site had been stopped.
+    - `abrir_local.ps1` at the repo root starts the local PostGIS container, the API (exports
+      DATABASE_URL to the local copy and DEEPSEEK_API_KEY from .env, gate on) and Vite, then opens
+      http://localhost:5173. It refuses to run if DATABASE_URL is not local. `-Aprovar` lists and
+      approves accounts, `-NovaSenha ID` sets a password, `-Parar` stops everything.
+    - `python -m src.ingest.contas --nova-senha ID` (also with `--prod`): support sets a new
+      password typed twice without echo, with the sign-up rules (`problema_senha`) and bcrypt, and
+      ends every session of that account. Tests: tests/test_contas.py (2 new, watched fail first).
+    - Favicon: the brand mark as `frontend/public/favicon.svg` (the tab showed a 404).
