@@ -1,0 +1,871 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T18:33:13+00:00",
+  "title": "Design System: IncorpoData",
+  "extensions": {
+    "colorMeta": {
+      "forest-field": {
+        "role": "neutral",
+        "displayName": "Forest Field",
+        "canonical": "#0f2a1f",
+        "oklch": "oklch(26.0% 0.039 164.5)",
+        "tonalRamp": [
+          "#050e09",
+          "#192821",
+          "#31453c",
+          "#4b6458",
+          "#698578",
+          "#8da599",
+          "#b6cac0",
+          "#e4f3eb"
+        ],
+        "cssVar": "--side-bg"
+      },
+      "forest-raised": {
+        "role": "neutral",
+        "displayName": "Forest Raised",
+        "canonical": "#163829",
+        "oklch": "oklch(31.0% 0.049 162.6)",
+        "tonalRamp": [
+          "#030e08",
+          "#162920",
+          "#2e463a",
+          "#476656",
+          "#658675",
+          "#8aa697",
+          "#b3cbbe",
+          "#e2f3ea"
+        ],
+        "cssVar": "--side-bg-2"
+      },
+      "forest-glow": {
+        "role": "neutral",
+        "displayName": "Forest Glow",
+        "canonical": "#174a33",
+        "oklch": "oklch(36.8% 0.068 160.6)",
+        "tonalRamp": [
+          "#010f07",
+          "#102a1d",
+          "#254837",
+          "#3d6852",
+          "#5a8971",
+          "#81a993",
+          "#adcdbb",
+          "#def5e8"
+        ]
+      },
+      "field-ink": {
+        "role": "neutral",
+        "displayName": "Field Ink",
+        "canonical": "#eef4ec",
+        "oklch": "oklch(96.0% 0.012 137.8)",
+        "tonalRamp": [
+          "#0a0c09",
+          "#222521",
+          "#3d413c",
+          "#5b5f59",
+          "#7a7f78",
+          "#9ba09a",
+          "#c2c5c0",
+          "#edefec"
+        ],
+        "cssVar": "--side-ink"
+      },
+      "field-muted": {
+        "role": "neutral",
+        "displayName": "Field Muted",
+        "canonical": "#a9bfb1",
+        "oklch": "oklch(78.4% 0.031 157.7)",
+        "tonalRamp": [
+          "#070d09",
+          "#1d2720",
+          "#36443b",
+          "#516357",
+          "#6f8377",
+          "#92a399",
+          "#bac8bf",
+          "#e7f1eb"
+        ],
+        "cssVar": "--side-muted"
+      },
+      "plot-green-deep": {
+        "role": "primary",
+        "displayName": "Plot Green Deep",
+        "canonical": "#1d6a45",
+        "oklch": "oklch(46.8% 0.096 158.0)",
+        "tonalRamp": [
+          "#001005",
+          "#032c19",
+          "#164b31",
+          "#2b6c4a",
+          "#4a8e68",
+          "#75ad8c",
+          "#a4d1b5",
+          "#d7f8e4"
+        ],
+        "cssVar": "--accent"
+      },
+      "plot-green-hover": {
+        "role": "primary",
+        "displayName": "Plot Green Hover",
+        "canonical": "#15553a",
+        "oklch": "oklch(40.2% 0.079 161.0)",
+        "tonalRamp": [
+          "#001006",
+          "#0a2b1c",
+          "#1f4935",
+          "#356a50",
+          "#538b6f",
+          "#7cab92",
+          "#a9cfba",
+          "#dbf6e7"
+        ],
+        "cssVar": "--accent-hover"
+      },
+      "plot-green-wash": {
+        "role": "primary",
+        "displayName": "Plot Green Wash",
+        "canonical": "#e4f1e8",
+        "oklch": "oklch(94.6% 0.018 155.8)",
+        "tonalRamp": [
+          "#080c0a",
+          "#202622",
+          "#3a423d",
+          "#57615a",
+          "#758079",
+          "#98a19b",
+          "#bec6c1",
+          "#eaf0ec"
+        ],
+        "cssVar": "--accent-soft"
+      },
+      "plot-line": {
+        "role": "tertiary",
+        "displayName": "Plot Line",
+        "canonical": "#46b06d",
+        "oklch": "oklch(67.8% 0.139 152.8)",
+        "tonalRamp": [
+          "#001004",
+          "#012d14",
+          "#0b4d28",
+          "#14703c",
+          "#2d9356",
+          "#64b27d",
+          "#98d5a9",
+          "#cffcdb"
+        ],
+        "cssVar": "--plot"
+      },
+      "survey-gold": {
+        "role": "secondary",
+        "displayName": "Survey Gold",
+        "canonical": "#d8b64a",
+        "oklch": "oklch(78.6% 0.131 91.5)",
+        "tonalRamp": [
+          "#110a00",
+          "#2d2301",
+          "#4d3e08",
+          "#715b0f",
+          "#967a17",
+          "#b69c4c",
+          "#d8c386",
+          "#fdeec2"
+        ],
+        "cssVar": "--plot-gold"
+      },
+      "lamp-gold": {
+        "role": "secondary",
+        "displayName": "Lamp Gold",
+        "canonical": "#e2c35a",
+        "oklch": "oklch(82.4% 0.129 92.9)",
+        "tonalRamp": [
+          "#100a00",
+          "#2d2302",
+          "#4e3e00",
+          "#715b00",
+          "#947b1b",
+          "#b49d4e",
+          "#d6c387",
+          "#fceec3"
+        ],
+        "cssVar": "--gold-light"
+      },
+      "gold-ink": {
+        "role": "secondary",
+        "displayName": "Gold Ink",
+        "canonical": "#76590f",
+        "oklch": "oklch(48.1% 0.093 84.9)",
+        "tonalRamp": [
+          "#120900",
+          "#2f2201",
+          "#513c09",
+          "#73591d",
+          "#95793b",
+          "#b49b68",
+          "#d6c299",
+          "#fcedcf"
+        ],
+        "cssVar": "--gold-ink"
+      },
+      "thread-gold": {
+        "role": "secondary",
+        "displayName": "Thread Gold",
+        "canonical": "#c9a13a",
+        "oklch": "oklch(72.7% 0.127 87.1)",
+        "tonalRamp": [
+          "#110a00",
+          "#2f2200",
+          "#513c02",
+          "#755903",
+          "#9c7703",
+          "#b99a50",
+          "#dac188",
+          "#feedc7"
+        ],
+        "cssVar": "--gold"
+      },
+      "sage-ground": {
+        "role": "neutral",
+        "displayName": "Sage Ground",
+        "canonical": "#f1f4f0",
+        "oklch": "oklch(96.4% 0.006 137.8)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#232423",
+          "#3e403e",
+          "#5c5e5b",
+          "#7c7e7b",
+          "#9d9f9c",
+          "#c3c5c2",
+          "#edefed"
+        ],
+        "cssVar": "--bg"
+      },
+      "sheet-white": {
+        "role": "neutral",
+        "displayName": "Sheet White",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#7d7d7d",
+          "#9e9e9e",
+          "#c4c4c4",
+          "#eeeeee"
+        ],
+        "cssVar": "--surface"
+      },
+      "sheet-tint": {
+        "role": "neutral",
+        "displayName": "Sheet Tint",
+        "canonical": "#f8faf7",
+        "oklch": "oklch(98.3% 0.004 134.8)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#232423",
+          "#3f403e",
+          "#5d5e5c",
+          "#7c7e7b",
+          "#9d9f9d",
+          "#c3c4c3",
+          "#eeefed"
+        ],
+        "cssVar": "--surface-2"
+      },
+      "sheet-well": {
+        "role": "neutral",
+        "displayName": "Sheet Well",
+        "canonical": "#e9eee8",
+        "oklch": "oklch(94.4% 0.010 140.5)",
+        "tonalRamp": [
+          "#0a0c0a",
+          "#232522",
+          "#3e413d",
+          "#5b5f5a",
+          "#7a7f7a",
+          "#9ca09b",
+          "#c2c5c1",
+          "#edefec"
+        ],
+        "cssVar": "--surface-3"
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#dde5dd",
+        "oklch": "oklch(91.4% 0.014 145.5)",
+        "tonalRamp": [
+          "#0a0c0a",
+          "#222522",
+          "#3c413c",
+          "#596059",
+          "#797f79",
+          "#9aa09a",
+          "#c1c6c1",
+          "#ecf0ec"
+        ],
+        "cssVar": "--border"
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong",
+        "canonical": "#c6d1c7",
+        "oklch": "oklch(84.9% 0.018 148.1)",
+        "tonalRamp": [
+          "#090c09",
+          "#212621",
+          "#3b423c",
+          "#586058",
+          "#778078",
+          "#99a199",
+          "#bfc6c0",
+          "#ebf0eb"
+        ],
+        "cssVar": "--border-strong"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#13201a",
+        "oklch": "oklch(22.9% 0.022 164.3)",
+        "tonalRamp": [
+          "#080c0a",
+          "#1e2622",
+          "#38433d",
+          "#54615b",
+          "#73817a",
+          "#95a29c",
+          "#bcc7c2",
+          "#e9f1ed"
+        ],
+        "cssVar": "--ink"
+      },
+      "muted-ink": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#526058",
+        "oklch": "oklch(47.5% 0.021 160.4)",
+        "tonalRamp": [
+          "#080c0a",
+          "#1f2622",
+          "#39423d",
+          "#55615a",
+          "#738179",
+          "#96a29b",
+          "#bdc7c1",
+          "#e9f1ec"
+        ],
+        "cssVar": "--muted"
+      },
+      "quiet-ink": {
+        "role": "neutral",
+        "displayName": "Quiet Ink",
+        "canonical": "#5e6b63",
+        "oklch": "oklch(51.4% 0.020 158.6)",
+        "tonalRamp": [
+          "#080c0a",
+          "#1f2622",
+          "#39423d",
+          "#55615a",
+          "#748179",
+          "#97a29b",
+          "#bec7c1",
+          "#eaf0ec"
+        ],
+        "cssVar": "--muted-2"
+      },
+      "saved-green": {
+        "role": "tertiary",
+        "displayName": "Saved Green",
+        "canonical": "#8fe3a8",
+        "oklch": "oklch(84.7% 0.117 152.8)",
+        "tonalRamp": [
+          "#001003",
+          "#022d14",
+          "#0d4d28",
+          "#226e40",
+          "#42905d",
+          "#70af83",
+          "#a0d3ae",
+          "#d5f9de"
+        ],
+        "cssVar": "--green-light"
+      },
+      "saved-line": {
+        "role": "tertiary",
+        "displayName": "Saved Line",
+        "canonical": "#2f8f4e",
+        "oklch": "oklch(57.8% 0.133 150.5)",
+        "tonalRamp": [
+          "#001002",
+          "#022d11",
+          "#014e21",
+          "#177037",
+          "#3a9254",
+          "#6bb17c",
+          "#9dd4a8",
+          "#d2fbda"
+        ],
+        "cssVar": "--green-line"
+      },
+      "saved-ink": {
+        "role": "tertiary",
+        "displayName": "Saved Ink",
+        "canonical": "#0f3d22",
+        "oklch": "oklch(32.1% 0.069 153.7)",
+        "tonalRamp": [
+          "#020f06",
+          "#122a1a",
+          "#294833",
+          "#41684d",
+          "#5e896b",
+          "#84a98f",
+          "#afcdb7",
+          "#dff5e5"
+        ]
+      },
+      "owner-violet": {
+        "role": "tertiary",
+        "displayName": "Owner Violet",
+        "canonical": "#4f3aa8",
+        "oklch": "oklch(43.8% 0.168 286.0)",
+        "tonalRamp": [
+          "#0b0229",
+          "#221752",
+          "#3d307e",
+          "#594bae",
+          "#786bd6",
+          "#9891ed",
+          "#bebcfc",
+          "#ededfe"
+        ]
+      },
+      "owner-violet-wash": {
+        "role": "tertiary",
+        "displayName": "Owner Violet Wash",
+        "canonical": "#f1edfb",
+        "oklch": "oklch(95.3% 0.019 299.1)",
+        "tonalRamp": [
+          "#0c0a0e",
+          "#252329",
+          "#413e46",
+          "#5f5c66",
+          "#7e7b87",
+          "#9f9ca7",
+          "#c5c2cb",
+          "#efedf4"
+        ]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Danger",
+        "canonical": "#a61b1b",
+        "oklch": "oklch(46.9% 0.174 27.2)",
+        "tonalRamp": [
+          "#200000",
+          "#4b0103",
+          "#761514",
+          "#a42c27",
+          "#cd4d44",
+          "#e87a6e",
+          "#ffaba0",
+          "#ffe9e6"
+        ],
+        "cssVar": "--danger"
+      },
+      "danger-wash": {
+        "role": "tertiary",
+        "displayName": "Danger Wash",
+        "canonical": "#fbeeee",
+        "oklch": "oklch(95.9% 0.014 17.4)",
+        "tonalRamp": [
+          "#0e0a0a",
+          "#282222",
+          "#453e3e",
+          "#655b5b",
+          "#857a7a",
+          "#a59c9c",
+          "#cac2c2",
+          "#f3eded"
+        ],
+        "cssVar": "--danger-soft"
+      },
+      "warn-ink": {
+        "role": "tertiary",
+        "displayName": "Warn Ink",
+        "canonical": "#7a4d05",
+        "oklch": "oklch(46.1% 0.097 70.3)",
+        "tonalRamp": [
+          "#150800",
+          "#341f01",
+          "#58380a",
+          "#7d541d",
+          "#a0733b",
+          "#be9669",
+          "#debe99",
+          "#feebd6"
+        ],
+        "cssVar": "--warn"
+      },
+      "warn-wash": {
+        "role": "tertiary",
+        "displayName": "Warn Wash",
+        "canonical": "#fdf3e1",
+        "oklch": "oklch(96.7% 0.026 82.4)",
+        "tonalRamp": [
+          "#0e0b06",
+          "#28231b",
+          "#453f34",
+          "#645d4f",
+          "#857c6d",
+          "#a59d90",
+          "#c9c3b8",
+          "#f2eee6"
+        ],
+        "cssVar": "--warn-soft"
+      },
+      "warn-line": {
+        "role": "tertiary",
+        "displayName": "Warn Line",
+        "canonical": "#ecc98b",
+        "oklch": "oklch(85.2% 0.089 81.3)",
+        "tonalRamp": [
+          "#130900",
+          "#312100",
+          "#523c0f",
+          "#745922",
+          "#977840",
+          "#b59a6c",
+          "#d7c19b",
+          "#fcecd1"
+        ],
+        "cssVar": "--warn-line"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The question on the search home, on forest."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Onboarding pitch on forest."
+      },
+      "rank-numeral": {
+        "displayName": "Rank Numeral",
+        "purpose": "Lot position on the result card, in Gold Ink."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Lot address heading the result card."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "Inter 700 wordmark in the shared Marca component: Incorpo green, Data gold (Gold Ink on light pages)."
+      },
+      "prompt": {
+        "displayName": "Prompt",
+        "purpose": "Text typed into the prompt sheet."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "Lead under the question and onboarding lead."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text, card lists, metadata."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Values in the card figure grid, tabular."
+      },
+      "nav": {
+        "displayName": "Nav",
+        "purpose": "Top-bar tabs."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Button labels."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Figure labels, badges, premises line."
+      },
+      "data-label": {
+        "displayName": "Data Label",
+        "purpose": "Uppercase field keys, column heads, sheet section heads on dense surfaces only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-sm",
+        "value": "0 1px 2px rgba(15, 42, 31, 0.06), 0 1px 1px rgba(15, 42, 31, 0.03)",
+        "purpose": "Buttons, compact prompt."
+      },
+      {
+        "name": "shadow-md",
+        "value": "0 10px 28px -10px rgba(15, 42, 31, 0.2), 0 2px 4px rgba(15, 42, 31, 0.05)",
+        "purpose": "Result card, prompt on sheets, auth card."
+      },
+      {
+        "name": "sheet-on-field",
+        "value": "0 26px 60px -24px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.18)",
+        "purpose": "The white prompt resting on the forest field."
+      },
+      {
+        "name": "gold-focus-on-field",
+        "value": "0 0 0 3px rgba(226, 195, 90, 0.75), 0 26px 60px -24px rgba(0, 0, 0, 0.6)",
+        "purpose": "Prompt focus on the field."
+      },
+      {
+        "name": "green-focus-on-sheet",
+        "value": "0 0 0 4px var(--accent-soft), var(--shadow-md)",
+        "purpose": "Prompt focus on sheets."
+      },
+      {
+        "name": "gold-thread",
+        "value": "inset 0 -1px 0 rgba(226, 195, 90, 0.22)",
+        "purpose": "Hairline under the top bar and results band."
+      },
+      {
+        "name": "drawer",
+        "value": "-14px 0 36px rgba(18, 24, 30, 0.2)",
+        "purpose": "Lot sheet drawer over a 50% forest backdrop."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.2, 0.7, 0.2, 1)",
+        "purpose": "State changes (colour, border) at 150ms."
+      },
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Confident arrivals: rises, card entries, drawer, tab rule, tracing."
+      },
+      {
+        "name": "state",
+        "value": "150ms",
+        "purpose": "Hover and colour transitions."
+      },
+      {
+        "name": "rise",
+        "value": "760ms ease-out, translateY(14px) to 0, 70 to 240ms stagger",
+        "purpose": "Home and onboarding content entering (560ms in card bodies)."
+      },
+      {
+        "name": "tab-rule",
+        "value": "420ms ease-out",
+        "purpose": "Gold rule sliding and scaling under the active top-bar tab."
+      },
+      {
+        "name": "card-entry",
+        "value": "520ms ease-out, translateX(±28px) plus 9% clip-path inset reveal",
+        "purpose": "Result cards entering from the side of travel."
+      },
+      {
+        "name": "drawer",
+        "value": "420ms ease-out, translateX(56px), opacity 0.4 to 1",
+        "purpose": "Lot sheet drawer."
+      },
+      {
+        "name": "trace",
+        "value": "900ms ease-out, 26ms per-lot stagger (blocks 1100ms after 450ms)",
+        "purpose": "Plate lines drawing in once via stroke-dashoffset."
+      },
+      {
+        "name": "sweep",
+        "value": "7s linear loop, opt-in (varredura) on the search home only, paused while document.hidden; 1.25s while searching",
+        "purpose": "Gold sweep crossing the plate lots."
+      },
+      {
+        "name": "camera-settle",
+        "value": "1100ms, zoom 16.3 to 17.6; outline fade 600ms after 450ms, fill 700ms after 650ms",
+        "purpose": "Minimap arrival on the chosen lot."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "fades 160 to 200ms linear; no tracing, travel or loops",
+        "purpose": "prefers-reduced-motion path."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "lg",
+        "value": "980px"
+      },
+      {
+        "name": "md",
+        "value": "880px",
+        "note": "home and band plates hidden"
+      },
+      {
+        "name": "sm",
+        "value": "720px"
+      },
+      {
+        "name": "phone",
+        "value": "640px"
+      },
+      {
+        "name": "xs",
+        "value": "560px"
+      },
+      {
+        "name": "short",
+        "value": "max-height 820px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action colour: save, open the sheet, export.",
+      "html": "<button class=\"ds-btn\">Abrir ficha</button>",
+      "css": ":host{--accent:#1d6a45;--accent-hover:#15553a;--accent-soft:#e4f1e8;--side-bg:#0f2a1f;--side-ink:#eef4ec;--side-muted:#a9bfb1;--gold-light:#e2c35a;--plot:#46b06d;--plot-gold:#d8b64a;--gold-ink:#76590f;--surface:#ffffff;--surface-2:#f8faf7;--border:#dde5dd;--border-strong:#c6d1c7;--ink:#13201a;--muted:#526058;--ease:cubic-bezier(0.2,0.7,0.2,1);--ease-out:cubic-bezier(0.16,1,0.3,1);--shadow-sm:0 1px 2px rgba(15,42,31,0.06),0 1px 1px rgba(15,42,31,0.03);--shadow-md:0 10px 28px -10px rgba(15,42,31,0.2),0 2px 4px rgba(15,42,31,0.05);font-family:'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;} .ds-btn{display:inline-flex;align-items:center;gap:6px;background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:7px;padding:8px 14px;font:600 13px/1.2 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;box-shadow:var(--shadow-sm);cursor:pointer;transition:background-color 150ms var(--ease),border-color 150ms var(--ease);} .ds-btn:hover{background:var(--accent-hover);border-color:var(--accent-hover);} .ds-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;} .ds-btn:active{background:var(--accent-hover);} .ds-btn:disabled{opacity:.55;cursor:not-allowed;}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary action on sheets: previous/next lot, export.",
+      "html": "<button class=\"ds-btn-ghost\">Próximo</button>",
+      "css": ":host{--accent:#1d6a45;--accent-hover:#15553a;--accent-soft:#e4f1e8;--side-bg:#0f2a1f;--side-ink:#eef4ec;--side-muted:#a9bfb1;--gold-light:#e2c35a;--plot:#46b06d;--plot-gold:#d8b64a;--gold-ink:#76590f;--surface:#ffffff;--surface-2:#f8faf7;--border:#dde5dd;--border-strong:#c6d1c7;--ink:#13201a;--muted:#526058;--ease:cubic-bezier(0.2,0.7,0.2,1);--ease-out:cubic-bezier(0.16,1,0.3,1);--shadow-sm:0 1px 2px rgba(15,42,31,0.06),0 1px 1px rgba(15,42,31,0.03);--shadow-md:0 10px 28px -10px rgba(15,42,31,0.2),0 2px 4px rgba(15,42,31,0.05);font-family:'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;} .ds-btn-ghost{display:inline-flex;align-items:center;gap:6px;background:var(--surface);color:var(--ink);border:1px solid var(--border-strong);border-radius:7px;padding:8px 14px;font:600 13px/1.2 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;box-shadow:var(--shadow-sm);cursor:pointer;transition:background-color 150ms var(--ease);} .ds-btn-ghost:hover{background:var(--surface-2);} .ds-btn-ghost:focus-visible{outline:2px solid var(--accent);outline-offset:2px;} .ds-btn-ghost:active{background:#e9eee8;}"
+    },
+    {
+      "name": "Saved Button",
+      "kind": "button",
+      "refersTo": "button-saved",
+      "description": "State after saving a lot to the landbank; the check draws in.",
+      "html": "<button class=\"ds-btn-saved\" disabled><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7\"/></svg> No landbank</button>",
+      "css": ":host{--accent:#1d6a45;--accent-hover:#15553a;--accent-soft:#e4f1e8;--side-bg:#0f2a1f;--side-ink:#eef4ec;--side-muted:#a9bfb1;--gold-light:#e2c35a;--plot:#46b06d;--plot-gold:#d8b64a;--gold-ink:#76590f;--surface:#ffffff;--surface-2:#f8faf7;--border:#dde5dd;--border-strong:#c6d1c7;--ink:#13201a;--muted:#526058;--ease:cubic-bezier(0.2,0.7,0.2,1);--ease-out:cubic-bezier(0.16,1,0.3,1);--shadow-sm:0 1px 2px rgba(15,42,31,0.06),0 1px 1px rgba(15,42,31,0.03);--shadow-md:0 10px 28px -10px rgba(15,42,31,0.2),0 2px 4px rgba(15,42,31,0.05);font-family:'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;} .ds-btn-saved{display:inline-flex;align-items:center;gap:6px;background:#8fe3a8;color:#0f3d22;border:1px solid #2f8f4e;border-radius:7px;padding:8px 14px;font:600 13px/1.2 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;white-space:nowrap;} .ds-btn-saved svg{animation:ds-marca 420ms var(--ease-out) both;} .ds-btn-saved:focus-visible{outline:2px solid var(--accent);outline-offset:2px;} .ds-btn-saved:hover,.ds-btn-saved:active{background:#8fe3a8;} @keyframes ds-marca{from{transform:scale(.4) rotate(-12deg);opacity:0}} @media (prefers-reduced-motion:reduce){.ds-btn-saved svg{animation:none}}"
+    },
+    {
+      "name": "Prompt on the Field",
+      "kind": "input",
+      "refersTo": "prompt-sheet",
+      "description": "Signature: the white prompt sheet on forest with the round green send button anchored right.",
+      "html": "<div class=\"ds-field\"><div class=\"ds-prompt\"><textarea class=\"ds-prompt-ta\" rows=\"2\" placeholder=\"Terreno de 1.000 a 3.000 m² perto da orla, para residencial vertical\"></textarea><div class=\"ds-prompt-bar\"><button class=\"ds-chip\">Filtros</button><span class=\"ds-hint\">Enter para buscar</span><button class=\"ds-send\" aria-label=\"Buscar\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 19V5M5 12l7-7 7 7\"/></svg></button></div></div></div>",
+      "css": ":host{--accent:#1d6a45;--accent-hover:#15553a;--accent-soft:#e4f1e8;--side-bg:#0f2a1f;--side-ink:#eef4ec;--side-muted:#a9bfb1;--gold-light:#e2c35a;--plot:#46b06d;--plot-gold:#d8b64a;--gold-ink:#76590f;--surface:#ffffff;--surface-2:#f8faf7;--border:#dde5dd;--border-strong:#c6d1c7;--ink:#13201a;--muted:#526058;--ease:cubic-bezier(0.2,0.7,0.2,1);--ease-out:cubic-bezier(0.16,1,0.3,1);--shadow-sm:0 1px 2px rgba(15,42,31,0.06),0 1px 1px rgba(15,42,31,0.03);--shadow-md:0 10px 28px -10px rgba(15,42,31,0.2),0 2px 4px rgba(15,42,31,0.05);font-family:'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;} .ds-field{background:radial-gradient(120% 70% at 50% 108%,#174a33 0%,var(--side-bg) 62%);padding:32px 20px;} .ds-prompt{max-width:760px;margin:0 auto;background:var(--surface);border:1px solid transparent;border-radius:16px;padding:14px 12px 10px 18px;box-shadow:0 26px 60px -24px rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.18);transition:box-shadow 150ms var(--ease);} .ds-prompt:focus-within{box-shadow:0 0 0 3px rgba(226,195,90,.75),0 26px 60px -24px rgba(0,0,0,.6);} .ds-prompt-ta{display:block;width:100%;min-height:54px;border:0;outline:none;resize:none;background:transparent;font:400 17px/1.5 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;color:var(--ink);} .ds-prompt-bar{display:flex;align-items:center;gap:12px;margin-top:6px;} .ds-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;background:var(--surface-2);padding:6px 12px;font:500 13px/1.2 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;color:var(--muted);cursor:pointer;transition:border-color 150ms var(--ease),background-color 150ms var(--ease),color 150ms var(--ease);} .ds-chip:hover,.ds-chip:active{border-color:var(--accent);color:var(--accent-hover);background:var(--accent-soft);} .ds-chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px;} .ds-hint{font-size:12px;color:#5e6b63;} .ds-send{margin-left:auto;flex:none;width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--accent);color:#fff;cursor:pointer;transition:background-color 150ms var(--ease),transform 220ms var(--ease-out);} .ds-send:hover{background:var(--accent-hover);transform:translateX(2px);} .ds-send:active{transform:scale(.95);} .ds-send:focus-visible{outline:2px solid var(--gold-light);outline-offset:2px;} @media (prefers-reduced-motion:reduce){.ds-send:hover{transform:none}}"
+    },
+    {
+      "name": "Example Pills",
+      "kind": "chip",
+      "refersTo": "example-pill",
+      "description": "Gold-outlined example prompts under the prompt on the field.",
+      "html": "<ul class=\"ds-pills\"><li><button>Lote grande no Altiplano</button></li><li><button>Até R$ 2 milhões em Manaíra</button></li></ul>",
+      "css": ":host{--accent:#1d6a45;--accent-hover:#15553a;--accent-soft:#e4f1e8;--side-bg:#0f2a1f;--side-ink:#eef4ec;--side-muted:#a9bfb1;--gold-light:#e2c35a;--plot:#46b06d;--plot-gold:#d8b64a;--gold-ink:#76590f;--surface:#ffffff;--surface-2:#f8faf7;--border:#dde5dd;--border-strong:#c6d1c7;--ink:#13201a;--muted:#526058;--ease:cubic-bezier(0.2,0.7,0.2,1);--ease-out:cubic-bezier(0.16,1,0.3,1);--shadow-sm:0 1px 2px rgba(15,42,31,0.06),0 1px 1px rgba(15,42,31,0.03);--shadow-md:0 10px 28px -10px rgba(15,42,31,0.2),0 2px 4px rgba(15,42,31,0.05);font-family:'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;} .ds-pills{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:0;padding:24px;background:var(--side-bg);} .ds-pills button{border:1px solid rgba(226,195,90,.34);border-radius:999px;background:rgba(255,255,255,.03);padding:6px 12px;font:400 13px/1.2 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;color:var(--side-ink);cursor:pointer;transition:border-color 150ms var(--ease),background-color 150ms var(--ease),transform 220ms var(--ease-out);} .ds-pills button:hover{border-color:var(--gold-light);background:rgba(226,195,90,.12);color:#fff;transform:translateY(-1px);} .ds-pills button:active{transform:none;} .ds-pills button:focus-visible{outline:2px solid var(--gold-light);outline-offset:2px;}"
+    },
+    {
+      "name": "Top Bar",
+      "kind": "nav",
+      "refersTo": "top-bar",
+      "description": "Forest bar with the isometric mark, two-colour wordmark and a sliding Lamp Gold rule under the active tab.",
+      "html": "<header class=\"ds-topbar\"><a class=\"ds-brand\" href=\"#\"><svg class=\"ds-mark\" width=\"26\" height=\"26\" viewBox=\"0 0 32 32\" fill=\"none\" stroke-linejoin=\"round\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M16 30L2 23l14-7 14 7z M9 26.5l14-7 M23 26.5L9 19.5\" stroke=\"#46b06d\" stroke-width=\"1.6\"/><path d=\"M12 22V12l4-2 4 2v10 M12 12l4 2 4-2 M16 14v8\" stroke=\"#d8b64a\" stroke-width=\"1.6\"/><path d=\"M16 9c-2-2.4-3-3.8-3-5a3 3 0 0 1 6 0c0 1.2-1 2.6-3 5z\" stroke=\"#d8b64a\" stroke-width=\"1.6\"/></svg><span><span class=\"ds-in\">Incorpo</span><span class=\"ds-da\">Data</span></span></a><nav class=\"ds-nav\"><button class=\"on\">Buscar</button><button>Mapa</button><button>Landbank</button><button>Sobre</button><span class=\"ds-rule\"></span></nav></header>",
+      "css": ":host{--accent:#1d6a45;--accent-hover:#15553a;--accent-soft:#e4f1e8;--side-bg:#0f2a1f;--side-ink:#eef4ec;--side-muted:#a9bfb1;--gold-light:#e2c35a;--plot:#46b06d;--plot-gold:#d8b64a;--gold-ink:#76590f;--surface:#ffffff;--surface-2:#f8faf7;--border:#dde5dd;--border-strong:#c6d1c7;--ink:#13201a;--muted:#526058;--ease:cubic-bezier(0.2,0.7,0.2,1);--ease-out:cubic-bezier(0.16,1,0.3,1);--shadow-sm:0 1px 2px rgba(15,42,31,0.06),0 1px 1px rgba(15,42,31,0.03);--shadow-md:0 10px 28px -10px rgba(15,42,31,0.2),0 2px 4px rgba(15,42,31,0.05);font-family:'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;} .ds-topbar{display:flex;align-items:center;gap:24px;height:56px;padding:0 20px;background:var(--side-bg);color:var(--side-ink);box-shadow:inset 0 -1px 0 rgba(226,195,90,.22);} .ds-brand{display:inline-flex;align-items:center;gap:9px;text-decoration:none;font:700 19px/1 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;letter-spacing:-0.02em;color:var(--side-ink);border-radius:7px;} .ds-brand .ds-mark{transition:transform 380ms var(--ease-out);} .ds-brand:hover .ds-mark{transform:translateY(-1px) scale(1.06);} .ds-brand:focus-visible{outline:2px solid var(--gold-light);outline-offset:2px;} .ds-in{color:#8fe3a8;} .ds-da{color:var(--gold-light);} .ds-nav{position:relative;display:flex;height:100%;} .ds-nav button{border:0;background:none;padding:0 13px;height:100%;font:500 13.5px/1 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;color:var(--side-muted);cursor:pointer;transition:color 150ms var(--ease);} .ds-nav button:hover{color:var(--side-ink);} .ds-nav button.on{color:var(--side-ink);font-weight:600;} .ds-nav button:active{color:#fff;} .ds-nav button:focus-visible{outline:2px solid var(--gold-light);outline-offset:-2px;} .ds-rule{position:absolute;left:0;bottom:0;width:66px;height:2px;border-radius:2px 2px 0 0;background:var(--gold-light);transition:transform 420ms var(--ease-out);}"
+    },
+    {
+      "name": "Result Card Figures",
+      "kind": "card",
+      "refersTo": "result-card",
+      "description": "Rank numeral in Gold Ink, serif address, two-column tabular figure grid with the lead cell inverted to forest.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-pos\">1</div><h3 class=\"ds-end\">Rua Exemplo, Altiplano</h3><p class=\"ds-meta\">2.140 m² · ZR3</p><dl class=\"ds-nums\"><div class=\"lead\"><dt>Pagar até</dt><dd>R$ 3,2 mi</dd></div><div><dt>VGV</dt><dd>R$ 48,6 mi</dd></div><div><dt>Área</dt><dd>2.140 m²</dd></div><div><dt>Preço/m²</dt><dd>R$ 1.495</dd></div></dl></article>",
+      "css": ":host{--accent:#1d6a45;--accent-hover:#15553a;--accent-soft:#e4f1e8;--side-bg:#0f2a1f;--side-ink:#eef4ec;--side-muted:#a9bfb1;--gold-light:#e2c35a;--plot:#46b06d;--plot-gold:#d8b64a;--gold-ink:#76590f;--surface:#ffffff;--surface-2:#f8faf7;--border:#dde5dd;--border-strong:#c6d1c7;--ink:#13201a;--muted:#526058;--ease:cubic-bezier(0.2,0.7,0.2,1);--ease-out:cubic-bezier(0.16,1,0.3,1);--shadow-sm:0 1px 2px rgba(15,42,31,0.06),0 1px 1px rgba(15,42,31,0.03);--shadow-md:0 10px 28px -10px rgba(15,42,31,0.2),0 2px 4px rgba(15,42,31,0.05);font-family:'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;} .ds-card{max-width:440px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px 28px;box-shadow:var(--shadow-md);display:flex;flex-direction:column;gap:14px;color:var(--ink);} .ds-pos{font:600 44px/1 'Source Serif 4 Variable', 'Source Serif Pro', Georgia, 'Times New Roman', serif;color:var(--gold-ink);} .ds-end{margin:0;font:600 27px/1.2 'Source Serif 4 Variable', 'Source Serif Pro', Georgia, 'Times New Roman', serif;} .ds-meta{margin:-6px 0 0;font-size:14px;color:var(--muted);} .ds-nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;margin:0;background:var(--border);border:1px solid var(--border);border-radius:10px;overflow:hidden;} .ds-nums div{background:var(--surface);padding:12px 14px;} .ds-nums dt{font-size:12.5px;color:var(--muted);} .ds-nums dd{margin:3px 0 0;font-size:20px;font-weight:650;font-variant-numeric:tabular-nums;} .ds-nums .lead{background:var(--side-bg);} .ds-nums .lead dt{color:var(--side-muted);} .ds-nums .lead dd{color:var(--gold-light);}"
+    },
+    {
+      "name": "Rank Rail",
+      "kind": "nav",
+      "refersTo": "result-card",
+      "description": "Ten ticks: hairline at rest, plot line once seen, survey gold and taller when current.",
+      "html": "<ol class=\"ds-rail\"><li><button class=\"visto\" aria-label=\"1\"></button></li><li><button class=\"on\" aria-label=\"2\" aria-current=\"true\"></button></li><li><button aria-label=\"3\"></button></li><li><button aria-label=\"4\"></button></li><li><button aria-label=\"5\"></button></li></ol>",
+      "css": ":host{--accent:#1d6a45;--accent-hover:#15553a;--accent-soft:#e4f1e8;--side-bg:#0f2a1f;--side-ink:#eef4ec;--side-muted:#a9bfb1;--gold-light:#e2c35a;--plot:#46b06d;--plot-gold:#d8b64a;--gold-ink:#76590f;--surface:#ffffff;--surface-2:#f8faf7;--border:#dde5dd;--border-strong:#c6d1c7;--ink:#13201a;--muted:#526058;--ease:cubic-bezier(0.2,0.7,0.2,1);--ease-out:cubic-bezier(0.16,1,0.3,1);--shadow-sm:0 1px 2px rgba(15,42,31,0.06),0 1px 1px rgba(15,42,31,0.03);--shadow-md:0 10px 28px -10px rgba(15,42,31,0.2),0 2px 4px rgba(15,42,31,0.05);font-family:'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;} .ds-rail{list-style:none;display:flex;gap:4px;max-width:300px;margin:0;padding:0;} .ds-rail li{flex:1;} .ds-rail button{display:block;width:100%;height:24px;border:0;padding:0;background:transparent;cursor:pointer;} .ds-rail button::before{content:'';display:block;height:4px;border-radius:2px;background:var(--border-strong);transform-origin:50% 100%;transition:background-color 200ms var(--ease),transform 320ms var(--ease-out);} .ds-rail button.visto::before{background:var(--plot);} .ds-rail button.on::before{background:var(--plot-gold);transform:scaleY(1.75);} .ds-rail button:hover::before{background:var(--accent);} .ds-rail button:active::before{background:var(--accent-hover);} .ds-rail button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}"
+    },
+    {
+      "name": "Survey Plate",
+      "kind": "custom",
+      "refersTo": "forest-field",
+      "description": "Signature: isometric lots in plot green with a gold block and pin, tracing in once; the idle gold sweep is opt-in (search home only).",
+      "html": "<div class=\"ds-plate-wrap\"><svg class=\"ds-plate com-varredura\" viewBox=\"-120 -70 240 140\" aria-hidden=\"true\"><g class=\"lots\"><path style=\"--d:0\" d=\"M0,-40 L28,-26 L0,-12 L-28,-26 Z\"/><path style=\"--d:1\" d=\"M28,-26 L56,-12 L28,2 L0,-12 Z\"/><path style=\"--d:2\" d=\"M-28,-26 L0,-12 L-28,2 L-56,-12 Z\"/><path style=\"--d:3\" d=\"M0,-12 L28,2 L0,16 L-28,2 Z\"/><path style=\"--d:4\" d=\"M56,-12 L84,2 L56,16 L28,2 Z\"/><path style=\"--d:5\" d=\"M-56,-12 L-28,2 L-56,16 L-84,2 Z\"/><path style=\"--d:6\" d=\"M28,2 L56,16 L28,30 L0,16 Z\"/><path style=\"--d:7\" d=\"M-28,2 L0,16 L-28,30 L-56,16 Z\"/><path style=\"--d:8\" d=\"M0,16 L28,30 L0,44 L-28,30 Z\"/></g><path class=\"target\" d=\"M28,2 L56,16 L28,30 L0,16 Z\"/><path class=\"block\" d=\"M-28,2 L-28,-30 L0,-44 L28,-30 L28,2 M-28,-30 L0,-16 L28,-30 M0,-16 L0,16\"/><path class=\"pin\" d=\"M0,-50 c-5,-6 -8,-9 -8,-13 a8,8 0 0 1 16,0 c0,4 -3,7 -8,13z\"/></svg></div>",
+      "css": ":host{--accent:#1d6a45;--accent-hover:#15553a;--accent-soft:#e4f1e8;--side-bg:#0f2a1f;--side-ink:#eef4ec;--side-muted:#a9bfb1;--gold-light:#e2c35a;--plot:#46b06d;--plot-gold:#d8b64a;--gold-ink:#76590f;--surface:#ffffff;--surface-2:#f8faf7;--border:#dde5dd;--border-strong:#c6d1c7;--ink:#13201a;--muted:#526058;--ease:cubic-bezier(0.2,0.7,0.2,1);--ease-out:cubic-bezier(0.16,1,0.3,1);--shadow-sm:0 1px 2px rgba(15,42,31,0.06),0 1px 1px rgba(15,42,31,0.03);--shadow-md:0 10px 28px -10px rgba(15,42,31,0.2),0 2px 4px rgba(15,42,31,0.05);font-family:'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;} .ds-plate-wrap{background:var(--side-bg);padding:16px;} .ds-plate{display:block;width:100%;max-width:360px;margin:0 auto;overflow:visible;} .ds-plate .lots path{fill:none;stroke:var(--plot);stroke-width:.9;stroke-opacity:.5;stroke-dasharray:200;stroke-dashoffset:200;animation:ds-traca 900ms var(--ease-out) calc(var(--d)*26ms) forwards;} .ds-plate.com-varredura .lots path{animation:ds-traca 900ms var(--ease-out) calc(var(--d)*26ms) forwards,ds-varre 7s linear calc(1.8s + var(--d)*70ms) infinite;} .ds-plate .target{fill:var(--plot-gold);fill-opacity:0;stroke:var(--plot-gold);stroke-width:1.2;stroke-opacity:0;animation:ds-alvo 900ms var(--ease-out) 1.45s forwards;} .ds-plate .block{fill:var(--side-bg);stroke:var(--plot-gold);stroke-width:1.3;stroke-linejoin:round;stroke-dasharray:400;stroke-dashoffset:400;animation:ds-traca 1100ms var(--ease-out) 450ms forwards;} .ds-plate .pin{fill:none;stroke:var(--plot-gold);stroke-width:1.8;opacity:0;animation:ds-pino 800ms var(--ease-out) 1.15s forwards;} @keyframes ds-traca{to{stroke-dashoffset:0}} @keyframes ds-varre{0%,9%,100%{stroke:var(--plot);stroke-opacity:.5}3%{stroke:var(--plot-gold);stroke-opacity:1}} @keyframes ds-alvo{to{fill-opacity:.32;stroke-opacity:1}} @keyframes ds-pino{from{opacity:0;transform:translateY(-22px)}to{opacity:1;transform:none}} @media (prefers-reduced-motion:reduce){.ds-plate .lots path,.ds-plate .block{stroke-dashoffset:0;animation:none}.ds-plate .pin{opacity:1;animation:none}.ds-plate .target{fill-opacity:.32;stroke-opacity:1;animation:none}}"
+    },
+    {
+      "name": "Map Sidebar Checkbox",
+      "kind": "input",
+      "refersTo": "forest-field",
+      "description": "Drawn Lamp Gold checkbox on the forest sidebar, checked with the Icone check path.",
+      "html": "<div class=\"ds-side\"><label class=\"ds-check\"><input type=\"checkbox\" checked> Só lotes vagos</label><label class=\"ds-check\"><input type=\"checkbox\"> Sem alertas</label></div>",
+      "css": ":host{--accent:#1d6a45;--accent-hover:#15553a;--accent-soft:#e4f1e8;--side-bg:#0f2a1f;--side-ink:#eef4ec;--side-muted:#a9bfb1;--gold-light:#e2c35a;--plot:#46b06d;--plot-gold:#d8b64a;--gold-ink:#76590f;--surface:#ffffff;--surface-2:#f8faf7;--border:#dde5dd;--border-strong:#c6d1c7;--ink:#13201a;--muted:#526058;--ease:cubic-bezier(0.2,0.7,0.2,1);--ease-out:cubic-bezier(0.16,1,0.3,1);--shadow-sm:0 1px 2px rgba(15,42,31,0.06),0 1px 1px rgba(15,42,31,0.03);--shadow-md:0 10px 28px -10px rgba(15,42,31,0.2),0 2px 4px rgba(15,42,31,0.05);font-family:'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;} .ds-side{background:var(--side-bg);padding:16px;display:flex;flex-direction:column;gap:10px;} .ds-check{display:flex;gap:9px;align-items:flex-start;color:var(--side-ink);font:400 13px/1.4 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;cursor:pointer;} .ds-check input{appearance:none;-webkit-appearance:none;flex:none;width:16px;height:16px;margin:2px 0 0;border:1.5px solid var(--gold-light);border-radius:4px;background:transparent center/12px 12px no-repeat;cursor:pointer;transition:background-color 150ms var(--ease),border-color 150ms var(--ease);} .ds-check input:hover{background-color:rgba(226,195,90,.14);} .ds-check input:active{background-color:rgba(226,195,90,.24);} .ds-check input:checked{background-color:var(--gold-light);background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f2a1f' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E\");} .ds-check input:focus-visible{outline:2px solid var(--gold-light);outline-offset:2px;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Survey Plate",
+    "overview": "Every screen is drawn from the logo's own plate: an isometric survey of João Pessoa's lots in plot-green and gold line on a forest field. The forest field is the brand's ground (top bar, search home, onboarding pitch, the folded results band, the drawer backdrop), and it carries line art, never pictures: a 12 by 12 grid of rhombus lots with streets between 3-lot blocks, six extruded gold blocks and a gold pin, generated in `PlantaIso.tsx` as SVG. The search is shown surveying that grid; the best lot lands as a surveyed plot on a satellite minimap. The same plate, drawn small in deeper gold, sits under the sign-in card on the sage side.\n\nWorking surfaces are paper on a sage table: white sheets on a cool sage ground with green-tinted hairlines, where the numbers live. Source Serif 4 asks the questions and names the lots; Inter, tabular, carries every figure. Plot green is the only action colour. Gold is a surveyor's ink: it draws lines, marks rank, rings focus and rides under the active tab, and on white it only appears as the dark gold-ink.\n\nMotion is the survey itself: lines trace in once, a gold sweep crosses the lots only where the plate is the subject (the search home) and races while a search runs, arrivals ease out exponentially, and the camera settles onto the chosen lot. The build rejects the generic SaaS shell it replaced: navy chrome, cream ground, static white cards.",
+    "keyCharacteristics": [
+      "Forest field ground with 1.6px (mark) and 0.9 to 1.8px (plate) line art in plot green and gold.",
+      "White working sheets on a sage ground, hairlines tinted green.",
+      "One action colour (deep plot green); gold reserved for lines, rank, focus and the active tab.",
+      "Serif for questions, titles and rank; Inter tabular for every number.",
+      "Motion as surveying: trace, sweep, settle. Reduced motion keeps fades and colour only."
+    ],
+    "rules": [
+      {
+        "name": "The Surveyor's Ink Rule",
+        "body": "Gold draws; it does not label. Survey Gold and Lamp Gold mark lines, rank, focus and the active tab on forest, Thread Gold draws lines on sage; on a white or sage surface gold text is always Gold Ink (#76590f). Audit test: no #d8b64a, #e2c35a or #c9a13a text sits on a white or sage surface.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Action Rule",
+        "body": "Plot Green Deep is the only fill a person can press. Gold, violet and saved green never fill a primary action.",
+        "section": "colors"
+      },
+      {
+        "name": "The Field and Sheet Rule",
+        "body": "Forest is ground and chrome; white is where work happens. A sheet may sit on the field (the prompt, the auth card); the field never sits inside a sheet except as the lead figure cell and the minimap backing.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Voices Rule",
+        "body": "The serif speaks words; Inter speaks numbers. No figure is ever set in the serif except the rank numeral and onboarding step numerals, which are ordinals, not quantities.",
+        "section": "typography"
+      },
+      {
+        "name": "The Cadastre Speaks Plainly Rule",
+        "body": "Cadastre names arrive in capitals (\"COQUEIROS, DOS\"); they are shown through `nomeRua` and `nomeProprio` (`formato.ts`) as \"Dos Coqueiros\", particles lower-case, numbers and roman numerals as written. This is display only: stored and exported values stay as the source wrote them.",
+        "section": "typography"
+      },
+      {
+        "name": "The Sheet Lifts, the Field Stays Rule",
+        "body": "Only white sheets cast shadows; the forest field and its line art are flat.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do put brand moments on Forest Field (#0f2a1f) with line art in Plot Line (#46b06d) and Survey Gold (#d8b64a), and put work on Sheet White over Sage Ground (#f1f4f0).",
+      "Do use Plot Green Deep (#1d6a45) for every pressable action, with Plot Green Hover (#15553a) on hover.",
+      "Do set every figure in Inter with tabular numerals; set questions, addresses and rank in Source Serif 4 at weight 600.",
+      "Do use Lamp Gold (#e2c35a) for focus and emphasis on forest, and Gold Ink (#76590f) for gold text on white.",
+      "Do use the house easings (`cubic-bezier(0.16, 1, 0.3, 1)` for arrivals, `cubic-bezier(0.2, 0.7, 0.2, 1)` for state changes at 150ms) and animate only transforms, opacity, clip-path and SVG strokes.",
+      "Do give every motion a reduced-motion path that keeps fades and colour and drops tracing, travel and loops.",
+      "Do keep the send button at the right end of the prompt bar and let the top-bar nav scroll inside the bar on phones.",
+      "Do render the brand only through the shared `Marca` component, and cadastre names only through `nomeRua` and `nomeProprio`.",
+      "Do keep the idle sweep on the search home alone, paused while the tab is hidden; elsewhere the plate traces in once."
+    ],
+    "donts": [
+      "Don't bring back the navy chrome, cream ground and static white-card shell this world replaced, or PRODUCT.md's older navy/teal palette.",
+      "Don't set Survey Gold, Lamp Gold or Thread Gold as text on white or sage.",
+      "Don't fill buttons in gold, violet or saved green; those colours mean rank, owner and saved state.",
+      "Don't use raster illustration or stock imagery on the field; the field carries only the SVG line plate and the logo mark.",
+      "Don't put shadows on the forest field or its line art, and don't use hard offset shadows anywhere.",
+      "Don't use Data Label caps as eyebrows above headings on new surfaces; they label fields, columns and sheet sections only.",
+      "Don't let card actions stick over the rank and address on phones: they are static under 640px.",
+      "Don't use Unicode glyphs (arrows, crosses, checks, chevrons) as icons; use the `Icone` SVG set.",
+      "Don't loop the sweep behind numbers, forms or the results band."
+    ]
+  }
+}

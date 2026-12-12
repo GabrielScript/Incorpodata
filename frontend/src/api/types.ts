@@ -225,3 +225,119 @@ export interface LotProperties {
   preco?: number | null
   preco_m2?: number | null
 }
+
+// ───────── accounts (src/api/contas.py) ─────────
+export type TipoConta = 'incorporadora' | 'proprietario'
+
+export interface Conta {
+  id: number | null
+  tipo: TipoConta
+  status: 'ativo' | 'pendente' | 'bloqueado'
+  nome?: string | null
+  empresa?: string | null
+}
+
+// ───────── prompt search (src/api/busca.py, src/busca/) ─────────
+export interface Pesos {
+  rentabilidade: number
+  aproveitamento: number
+  localizacao: number
+  confianca: number
+  mar: number
+}
+
+export interface Criterios {
+  bairros: string[]
+  area_min?: number | null
+  area_max?: number | null
+  dist_orla_max_m?: number | null
+  pavimentos_min?: number | null
+  vgv_min?: number | null
+  vgv_max?: number | null
+  orcamento_terreno?: number | null
+  so_direto: boolean
+  pesos: Pesos
+  entendi: string
+}
+
+/** Manual filters next to the prompt; they win over what the prompt says. */
+export interface FiltrosBusca {
+  bairros?: string[]
+  area_min?: number
+  area_max?: number
+  perto_da_praia?: boolean
+  orcamento_terreno?: number
+  so_direto?: boolean
+}
+
+export interface LoteRanqueado {
+  posicao: number
+  lote_id: number
+  logradouro?: string | null
+  bairro?: string | null
+  area_m2?: number | null
+  sigla?: string | null
+  area_projecao_m2?: number | null
+  vgv_total: number
+  residual_total: number
+  terreno_pct_vgv?: number | null
+  dist_orla_m?: number | null
+  pavimentos_max?: number | null
+  /** 0–100: weighted mean of the axes for this search. */
+  nota: number
+  eixos: Pesos
+  direto: boolean
+  /** [lng, lat] */
+  centroid?: [number, number] | null
+  motivos: string[]
+  atencao: string[]
+}
+
+export interface ResultadoBusca {
+  entendi: string
+  fonte: 'deepseek' | 'regras' | 'filtros'
+  criterios: Criterios
+  total: number
+  resultados: LoteRanqueado[]
+  premissas: string
+}
+
+// ───────── owner panel (src/api/painel_proprietario.py) ─────────
+export interface FichaTecnica {
+  logradouro?: string | null
+  bairro?: string | null
+  area_m2?: number | null
+  sigla?: string | null
+  nome_zona?: string | null
+  to_max_pct?: number | null
+  area_projecao_max_m2?: number | null
+  area_permeavel_min_m2?: number | null
+  recuo_frontal_m?: number | null
+  recuo_lateral?: string | null
+  recuo_fundo?: string | null
+  usos?: string | null
+  altura: string
+  pavimentos_max?: number | null
+  alertas: string[]
+}
+
+export interface OfertaPainel {
+  id: number
+  criado_em: string
+  pedido: 'ofertar' | 'retirar'
+  status: 'pendente' | 'verificado' | 'recusado' | 'retirado'
+  endereco: string
+  bairro?: string | null
+  lote_id?: number | null
+  ficha_tecnica?: FichaTecnica | null
+}
+
+export interface PainelProprietario {
+  nome?: string | null
+  email?: string | null
+  telefone?: string | null
+  ofertas: OfertaPainel[]
+}
+
+// ───────── feedback (src/api/feedback.py) ─────────
+export type TipoFeedback = 'sugestao' | 'problema' | 'elogio' | 'outro'

@@ -348,3 +348,115 @@ can be cited ("DECISOES 3").
     - Tests: tests/test_proprietarios.py (14 API + 1 DB integration on the local copy); full suite
       299 passed; Playwright e2e on the local copy (form → match → pending hidden → verify → violet
       lot, filter, ficha, dossier copy → withdraw), test rows removed.
+
+28. **Lot sheet premises out of the URL** (Gabriel, 2026-12-11: "pode fazer o item das premissas nos
+    logs"). A developer's custom cost, margin and efficiency travelled as query params of
+    `GET /api/lots/{id}` and `/pdf`, and Cloud Run request logs keep the full URL.
+    - Now `POST /api/lots/{id}/ficha` and `POST /api/lots/{id}/pdf` with a JSON body (`PremissasIn`,
+      ranges as before, unknown fields refused with 422). The `GET` routes stay, always at the
+      default premises (query params ignored), so old links still open.
+    - The frontend always POSTs the ficha. The PDF button fetches the PDF by POST and opens it in a
+      new tab (blob URL; the tab opens on the click so it is not blocked as a pop-up); a browser
+      without a PDF viewer (`navigator.pdfViewerEnabled === false`) downloads `ficha-lote-ID.pdf`.
+    - Chosen over computing in the browser: the viability math stays in one place (Python).
+    - Tests: test_ficha_premissas.py (body 422s on both routes, body reaches the calculation, GET
+      ignores URL premises); full suite 307 passed; Playwright on the local copy: no premise in any
+      URL, ficha recalculates, PDF downloads headless and opens in a tab in real Chrome.
+    - No database change: deploy is code only.
+
+29. **Prompt-first redesign: search by prompt, accounts, owner incentives** (Gabriel, 2026-12-12:
+    "invés de mostrar o mapa... mostrar o melhor lote segundo um prompt"). Autonomous mode; Claude's
+    calls listed here for review. Design: docs/superpowers/specs/2026-12-12-busca-por-prompt-design.md.
+    - DeepSeek interprets, the viability engine ranks. The LLM turns the prompt into validated JSON
+      criteria (filters + weights); SQL ranks a precomputed score table. The LLM never writes
+      numbers or reasons about a specific lot. Reason: speed, cost, no invented figures, auditable.
+    - Model id: env `DEEPSEEK_MODEL`, default `deepseek-flash`. The API refuses
+      `deepseek-v4.1-flash-1017`; on 2026-12-12 the account lists only `deepseek-flash` and
+      `deepseek-v4-pro`.
+    - Privacy: only the prompt text goes to DeepSeek (servers abroad); e-mails, CPF/CNPJ and phones
+      are masked first; the prompt is never logged; the Sobre page says so. Manual filters work
+      without the LLM, and a rule parser covers a missing key or an LLM failure.
+    - New table `geo.lote_score` (default premises, vacant, zoned, no alert), built by
+      `python -m src.ingest.lote_score` with the API's own `_load_ficha`; can compute on the local
+      copy and write to Neon. Must be rebuilt after a cadastre sync, comps reload or CUB update.
+    - Land budget: keeps lots whose residual is 0.75x to 1.5x the budget (they still close the
+      target margin when bought near the budget).
+    - Accounts: incorporadora sign-up starts `pendente` until Gabriel approves it with
+      `python -m src.ingest.contas --aprovar ID [--prod]` after checking the CNPJ (no e-mail
+      infrastructure; keeps competitors and scrapers out). Owners are active at once but only reach
+      their own panel. HttpOnly session cookie, 7 days, revocable through `sessao_versao`.
+    - Shared access password RETIRED (Gabriel, interview 2026-12-12: "cada incorporadora ter sua
+      própria conta... eu vou ser o suporte"). The gate opens only with an approved incorporadora
+      session; on Cloud Run it is always on (`K_SERVICE`), locally only with `EXIGE_CONTA=1`.
+      `/api/acesso` is gone and the ACCESS_PASSWORD env is ignored. **Before deploying, create
+      and approve accounts for whoever uses the shared password today**, or they are locked out.
+    - Owner incentives (confirmed in the interview): free technical sheet of the verified lot
+      (zoning, no price) and the verified badge. "Tenho interesse" was built and then removed (not
+      chosen). Not done on purpose: telling owners what the land is worth to a developer (anchors
+      prices against the paying customers) and any ranking boost for owners.
+    - Interview 2026-12-12 (PRODUCT.md): users = director of new business + prospecting analyst,
+      office desktop first; owners = individuals, land companies and brokers with a power of
+      attorney; incorporadora accounts wait for Gabriel's approval (confirmed).
+    - Asked mid-build: a Feedback tab, and Excel (.xlsx) export of the lot sheet and the landbank
+      next to the PDF. Feedback goes to `app.feedback` (migration 20261212_feedback), read with
+      `python -m src.ingest.feedback [--prod]`; 10 messages per hour per account. Excel: openpyxl,
+      `POST /api/lots/{id}/xlsx` (same plan gate as the PDF) and `POST /api/landbank/xlsx`; text
+      that looks like a formula (=, +, -, @) is written as plain text. The landbank sheet has no
+      "saved on" column: the browser never stored that date.
+    - Frontend (Claude's calls): top bar Buscar / Explorar / Oportunidades / Landbank / Feedback /
+      Sobre; the search stays mounted across tabs, so a result survives a look at the map; the full
+      lot sheet opens in a side drawer over the search and the landbank (Esc closes); one lot at a
+      time with a 10-step rail, ← → keys and a "Ver em lista" view; the card's actions stick to the
+      bottom on short screens. Built inside the existing visual world (same tokens and fonts): the
+      home composition was fixed by the brief (centred prompt, tabs on top), so no new concept.
+    - Landbank and premises stay in the browser, now under each account (`chaveDaConta`); the first
+      account to log in on a browser inherits what was saved before accounts existed.
+    - The owner panel prefills the owner's own phone and e-mail (returned only to that owner).
+    - Test fix: `tests/test_lote_score.py` rebuilt `geo.lote_score` with 300 lots and left it that
+      way, silently shrinking the local copy (searches then only found Bessa). It now backs up the
+      table and restores it. The DB tests also delete every account under `@exemplo-teste.com.br`:
+      do not use that domain for manual browser tests.
+    - Deploy runbook (not run): (1) apply migrations 20261212_contas, 20261212_lote_score and
+      20261212_feedback to Neon; (2) build the scores on the local copy and write them with
+      `python -m src.ingest.lote_score --destino-prod`; (3) create and approve the current users'
+      accounts; (4) `gcloud run services update ... --update-env-vars DEEPSEEK_API_KEY=...` (never
+      `--set-env-vars`); (5) deploy with `--no-traffic` and a candidate tag, test, then move traffic.
+      Locally the API does not read `.env`: export DEEPSEEK_API_KEY before `uvicorn`, or the search
+      falls back to the rule parser.
+    - Not deployed. Nothing committed (commit only on Gabriel's request).
+30. **Visual world from the logo, with motion; map filters start unchecked** (Gabriel, 2026-12-12:
+    "os dois filtros no explorar ... desmarcados por default"; "design mais bonito, com movimentos
+    do design e profissional. O design está estático e genérico"; logo in `LOGO.jpeg`).
+    - Explorar filters "Ocultar lotes com alerta" and "Só proprietário direto" now start unchecked
+      (`App.tsx`). This reverses the earlier default that hid alerted lots on the map.
+    - Autonomous mode: no world-discovery question was asked (Impeccable asks for one). The direction
+      was taken from the logo Gabriel sent: forest field `#0f2a1f`, plot green, gold line art.
+      Direction contract in `.impeccable/surfaces/frontend-src-components-buscaview-tsx.md`.
+    - Tokens swapped in `index.css`: navy -> forest, teal -> plot green `#1d6a45` (6.6:1 with white),
+      cream -> sage ground `#f1f4f0`, gold kept for lines, rank and focus. PRODUCT.md's "Brand
+      Commitments" line (navy/teal) is superseded by this; DESIGN.md records the new system.
+    - New `PlantaIso.tsx`: the logo's isometric lot grid as SVG (home, result band, onboarding)
+      plus the small brand mark in the top bar. It traces in once and a gold sweep crosses the lots,
+      fast while a search runs.
+    - Motion: sliding gold rule under the active tab; cards enter by a clipped slide from the side
+      of travel with staggered content; the satellite camera settles on the lot (zoom 16.3 -> 17.6)
+      while its gold outline fades in; "Quanto pagar" counts up; the drawer slides further.
+      `prefers-reduced-motion` keeps fades and colour and drops tracing, travel and loops.
+    - Phone fixes found while checking: the top bar no longer overflows (nav scrolls inside, mark
+      only under 640 px); card actions are not sticky under 640 px; send button stays right.
+    - Two old side-stripe accents (`.row.active`, `.plain`) replaced by full border/tint.
+    - Known: going back to the Buscar tab replays the entrance animations (the tab is `hidden`,
+      so CSS animations restart). Kept: short and content stays readable.
+    - Checked: `npm run build`; pytest 355 passed, 34 skipped (DB tests; backend unchanged here);
+      Playwright at 1440x900 and 390x844 (onboarding, home, search, deck, phone, Explorar);
+      Impeccable detector clean. Local test accounts `visual@revisao-design.com.br` (#85, #86) deleted.
+    - Finish review round 1 (impeccable-finish-reviewer, disposition "fix"), all 8 applied: idle gold
+      sweep only on the search home and paused while the browser tab is hidden; home plate fits the
+      viewport and is hidden under 880 px; onboarding plate moved under the auth card (no text overlap);
+      Unicode glyph icons replaced by the SVG `Icone` set; cadastre names shown title-cased with the
+      inverted article undone (`nomeRua`/`nomeProprio` in `formato.ts`, display only: ficha and
+      exports keep the raw value); wordmark in Inter 700 through one shared `Marca` component;
+      drawn gold checkboxes on the map sidebar. DESIGN.md and `.impeccable/design.json` written by
+      impeccable-documenter from the built code.
+    - Line endings: files touched here keep the endings their git index copy uses (several earlier
+      files had flipped CRLF/LF and showed whole-file diffs; aligned, content unchanged).

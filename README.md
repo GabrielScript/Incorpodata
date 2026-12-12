@@ -77,8 +77,9 @@ Checked against the developer workbook `Viabilidade de incorporação.xlsx` (Pre
   cost at **±10%**.
 - **Cost drift:** CUB-PB R8-N May → Oct/2026, 1,692.01 → 1,727.12 (+2.08%, ~5.1% a year). It stands in for a
   budget standard deviation, which needs the builder's own finished-job budgets.
-- **User premises:** `GET /api/lots/{id}` and `/pdf` take `custo_obra_m2` (500–20,000), `margem_alvo` (0–0.6)
-  and `eficiencia` (0.3–1); out of range → 422. The ficha form keeps only the changed fields in localStorage
+- **User premises:** `POST /api/lots/{id}/ficha` and `POST /api/lots/{id}/pdf` take a JSON body with
+  `custo_obra_m2` (500–20,000), `margem_alvo` (0–0.6) and `eficiencia` (0.3–1); out of range or unknown field →
+  422. Never in the URL (Cloud Run logs keep URLs); the `GET` routes always use the defaults. The ficha form keeps only the changed fields in localStorage
   (`incorpodata:premissas`). The ranking (`/api/oportunidades`) keeps the defaults.
 - **Cash flow** (`src/api/fluxo.py`, pure and tested): monthly port of the workbook with IRR, NPV at a 15%
   hurdle rate, peak cash exposure, payback, ROI on exposure (profit ÷ peak exposure) and MOIC. Land at month 0 =
@@ -105,8 +106,6 @@ Checked against the developer workbook `Viabilidade de incorporação.xlsx` (Pre
   exist in the database **before** the deploy.
 
 ### Open items
-- The ficha premises travel in the request URL, so Cloud Run logs keep them: compute in the browser or move them
-  out of the URL before real clients use custom costs.
 - One login per developer company (tenant), private data kept apart, logged support access.
 - Unlotted land layer (glebas and Atlantic Forest remnants outside the cadastre, ~66 km² of the zoned city, most
   of it ZEPA): proposed, not started.

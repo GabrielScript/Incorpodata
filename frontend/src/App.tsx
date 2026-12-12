@@ -1,57 +1,46 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FiltersBar } from './components/FiltersBar'
 import { MapView } from './components/MapView'
 import { ResultsList } from './components/ResultsList'
 import { LotFichaPanel } from './components/LotFichaPanel'
 import { LandbankBoard } from './components/LandbankBoard'
 import { OportunidadesView } from './components/OportunidadesView'
+import { BuscaView } from './components/BuscaView'
+import { FeedbackView } from './components/FeedbackView'
+import { SobreView } from './components/SobreView'
+import { TopBar, type View } from './components/TopBar'
 import { useAsync } from './hooks/useApi'
 import {
   getLot,
+  gravarPremissas,
   LANDBANK_MUDOU,
+  lerPremissas,
   listBairros,
   savedLotIds,
   listLots,
   lotTilesUrl,
-  sairDoAcesso,
   type LotFilters,
 } from './api/client'
-import type { PremissasFicha } from './api/types'
+import type { Conta, PremissasFicha } from './api/types'
 
-// Premissas da ficha ficam no navegador: são o "caderno de custos" de quem usa o app.
-const PREMISSAS_KEY = 'incorpodata:premissas'
-const MENU_RECOLHIDO_KEY = 'incorpodata:menu-recolhido'
-
-function lerPremissas(): PremissasFicha {
-  try {
-    const raw = localStorage.getItem(PREMISSAS_KEY)
-    return raw ? (JSON.parse(raw) as PremissasFicha) : {}
-  } catch {
-    return {}
-  }
-}
-
-type View = 'explorar' | 'oportunidades' | 'landbank'
-
-const VIEWS: ReadonlyArray<readonly [View, string]> = [
-  ['explorar', 'Explorar'],
-  ['oportunidades', 'Oportunidades'],
-  ['landbank', 'Landbank'],
-]
-
-export default function App() {
-  const [view, setView] = useState<View>('explorar')
+/** The app of an approved incorporadora account. Premises and landbank live in this browser,
+ *  under this account (api/client.ts usarContaNoNavegador). */
+export default function App({ conta }: { conta: Conta }) {
+  const [view, setView] = useState<View>('buscar')
+  const [veioDe, setVeioDe] = useState<View>('buscar')
   const [filters, setFilters] = useState<LotFilters>({
     bairro: '',
     areaMin: '',
     areaMax: '',
-    semAlerta: true,
+    semAlerta: false, // Gabriel 2026-12-12: both map filters start unchecked
     soDireto: false,
     sort: 'none',
   })
   const [selectedId, setSelectedId] = useState<number | null>(null)
+  // Lot sheet opened over the current tab (search result, landbank) without leaving it.
+  const [gavetaId, setGavetaId] = useState<number | null>(null)
   const [premissas, setPremissas] = useState<PremissasFicha>(lerPremissas)
-  // Saved (landbank) lots, painted light green on the map; kept in step with every save/remove.
+  // Saved (landbank) lots: light green on the map, "No landbank" on result cards.
   const [salvos, setSalvos] = useState<number[]>(savedLotIds)
   useEffect(() => {
     const atualiza = () => setSalvos(savedLotIds())
@@ -62,18 +51,98 @@ export default function App() {
       window.removeEventListener('storage', atualiza)
     }
   }, [])
-  useEffect(() => {
-    localStorage.setItem(PREMISSAS_KEY, JSON.stringify(premissas))
-  }, [premissas])
-  // Collapsed side menu ("«"): the map takes the freed width; the choice survives reloads.
-  const [menuRecolhido, setMenuRecolhido] = useState(
-    () => localStorage.getItem(MENU_RECOLHIDO_KEY) === '1',
-  )
-  useEffect(() => {
-    localStorage.setItem(MENU_RECOLHIDO_KEY, menuRecolhido ? '1' : '0')
-  }, [menuRecolhido])
+  useEffect(() => gravarPremissas(premissas), [premissas])
 
+  const muda = (v: View) => {
+    if (v !== view) setVeioDe(view)
+    setView(v)
+  }
+
+  return (
+    <div className="app-topo">
+      <TopBar view={view} onView={muda} conta={conta} />
+      {/* The search stays mounted (hidden) so its result and card survive other tabs. */}
+      <div className="app-corpo" hidden={view !== 'buscar'}>
+        <BuscaView salvos={salvos} onAbrirFicha={setGavetaId} />
+      </div>
+      {(view === 'explorar' || view === 'oportunidades') && (
+        <div className="app-corpo app-lado">
+          <aside className="sidebar" aria-label="Filtros do mapa">
+            <FiltersBarComBairros value={filters} onChange={setFilters} />
+          </aside>
+          {view === 'explorar' ? (
+            <Explorar
+              filters={filters}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              premissas={premissas}
+              onPremissas={setPremissas}
+              salvos={salvos}
+            />
+          ) : (
+            <main className="main" id="conteudo">
+              <OportunidadesView
+                bairro={filters.bairro}
+                onOpenLot={(id) => {
+                  setSelectedId(id)
+                  muda('explorar')
+                }}
+              />
+            </main>
+          )}
+        </div>
+      )}
+      {view === 'landbank' && (
+        <div className="app-corpo">
+          <main className="main" id="conteudo">
+            <LandbankBoard onOpenLot={setGavetaId} />
+          </main>
+        </div>
+      )}
+      {view === 'feedback' && (
+        <div className="app-corpo">
+          <FeedbackView pagina={veioDe} />
+        </div>
+      )}
+      {view === 'sobre' && (
+        <div className="app-corpo">
+          <SobreView />
+        </div>
+      )}
+      {gavetaId != null && (
+        <FichaGaveta
+          id={gavetaId}
+          premissas={premissas}
+          onPremissas={setPremissas}
+          salvo={salvos.includes(gavetaId)}
+          onFechar={() => setGavetaId(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+function FiltersBarComBairros({ value, onChange }: { value: LotFilters; onChange: (f: LotFilters) => void }) {
   const bairros = useAsync(() => listBairros(), [])
+  return <FiltersBar bairros={bairros.data ?? []} value={value} onChange={onChange} />
+}
+
+/** The whole-city map with the lot list and the sheet of the selected lot (the old home). */
+function Explorar({
+  filters,
+  selectedId,
+  onSelect,
+  premissas,
+  onPremissas,
+  salvos,
+}: {
+  filters: LotFilters
+  selectedId: number | null
+  onSelect: (id: number | null) => void
+  premissas: PremissasFicha
+  onPremissas: (p: PremissasFicha) => void
+  salvos: number[]
+}) {
   const lots = useAsync(
     () => listLots(filters),
     [filters.bairro, filters.areaMin, filters.areaMax, filters.semAlerta, filters.soDireto, filters.sort],
@@ -82,110 +151,105 @@ export default function App() {
     () => (selectedId == null ? Promise.resolve(null) : getLot(selectedId, premissas)),
     [selectedId, premissas.custo_obra_m2, premissas.margem_alvo, premissas.eficiencia],
   )
-
   const count = lots.data?.features.length ?? 0
-  // Só o centroide da ficha DO lote selecionado (a anterior fica em ficha.data enquanto carrega).
-  const selectedCenter =
-    ficha.data != null && ficha.data.id === selectedId ? (ficha.data.centroid ?? null) : null
+  // Only the centroid of THE selected lot (the previous sheet stays in ficha.data while loading).
+  const selectedCenter = ficha.data != null && ficha.data.id === selectedId ? (ficha.data.centroid ?? null) : null
 
   return (
-    <div className="app">
-      <aside id="menu-lateral" className={menuRecolhido ? 'sidebar recolhida' : 'sidebar'}>
-        <button
-          className="sidebar-toggle"
-          type="button"
-          aria-controls="menu-lateral"
-          aria-expanded={!menuRecolhido}
-          aria-label={menuRecolhido ? 'Expandir menu' : 'Recolher menu'}
-          title={menuRecolhido ? 'Expandir menu' : 'Recolher menu'}
-          onClick={() => setMenuRecolhido((r) => !r)}
-        >
-          <span aria-hidden="true">{menuRecolhido ? '»' : '«'}</span>
-        </button>
-        {!menuRecolhido && (
-          <>
-            <h1 className="brand">
-              <span className="brand-incorpo">Incorpo</span>
-              <span>Data</span>
-              <small>Viabilidade de terrenos</small>
-            </h1>
-            <nav className="viewnav" aria-label="Seções">
-              {VIEWS.map(([id, label]) => (
-                <button
-                  key={id}
-                  className={view === id ? 'on' : ''}
-                  aria-current={view === id ? 'page' : undefined}
-                  onClick={() => setView(id)}
-                >
-                  {label}
-                </button>
-              ))}
-            </nav>
-            {view !== 'landbank' && (
-              <FiltersBar bairros={bairros.data ?? []} value={filters} onChange={setFilters} />
-            )}
-            <button className="sidebar-sair" type="button" onClick={() => void sairDoAcesso()}>
-              Sair
-            </button>
-          </>
+    <main className="main" id="conteudo">
+      <MapView
+        data={lots.data}
+        tilesUrl={lotTilesUrl(filters)}
+        selectedId={selectedId}
+        selectedCenter={selectedCenter}
+        savedIds={salvos}
+        onSelect={onSelect}
+      />
+      <aside className="panel">
+        {selectedId != null ? (
+          <LotFichaPanel
+            lot={ficha.data}
+            loading={ficha.loading}
+            error={ficha.error}
+            premissas={premissas}
+            onPremissas={onPremissas}
+            salvo={ficha.data != null && salvos.includes(ficha.data.id)}
+            onBack={() => onSelect(null)}
+          />
+        ) : (
+          <ResultsList
+            data={lots.data}
+            loading={lots.loading}
+            error={lots.error}
+            count={count}
+            sort={filters.sort}
+            selectedId={selectedId}
+            onSelect={onSelect}
+          />
         )}
       </aside>
-      {view === 'explorar' && (
-        <main className="main">
-          <MapView
-            data={lots.data}
-            tilesUrl={lotTilesUrl(filters)}
-            selectedId={selectedId}
-            selectedCenter={selectedCenter}
-            savedIds={salvos}
-            onSelect={setSelectedId}
-          />
-          <aside className="panel">
-            {selectedId != null ? (
-              <LotFichaPanel
-                lot={ficha.data}
-                loading={ficha.loading}
-                error={ficha.error}
-                premissas={premissas}
-                onPremissas={setPremissas}
-                salvo={ficha.data != null && salvos.includes(ficha.data.id)}
-                onBack={() => setSelectedId(null)}
-              />
-            ) : (
-              <ResultsList
-                data={lots.data}
-                loading={lots.loading}
-                error={lots.error}
-                count={count}
-                sort={filters.sort}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
-              />
-            )}
-          </aside>
-        </main>
-      )}
-      {view === 'oportunidades' && (
-        <main className="main">
-          <OportunidadesView
-            bairro={filters.bairro}
-            onOpenLot={(id) => {
-              setSelectedId(id)
-              setView('explorar')
-            }}
-          />
-        </main>
-      )}
-      {view === 'landbank' && (
-        <main className="main">
-          <LandbankBoard
-            onOpenLot={(id) => {
-              setSelectedId(id)
-              setView('explorar')
-            }}
-          />
-        </main>
-      )}
+    </main>
+  )
+}
+
+/** Full lot sheet in a side drawer over the current tab. Esc or the backdrop closes it. */
+function FichaGaveta({
+  id,
+  premissas,
+  onPremissas,
+  salvo,
+  onFechar,
+}: {
+  id: number
+  premissas: PremissasFicha
+  onPremissas: (p: PremissasFicha) => void
+  salvo: boolean
+  onFechar: () => void
+}) {
+  const ficha = useAsync(
+    () => getLot(id, premissas),
+    [id, premissas.custo_obra_m2, premissas.margem_alvo, premissas.eficiencia],
+  )
+  const caixa = useRef<HTMLDivElement>(null)
+  // The latest onFechar without re-running the effect: App re-renders on every premise edit,
+  // and re-running would pull the focus out of the field being typed in.
+  const fechar = useRef(onFechar)
+  fechar.current = onFechar
+
+  useEffect(() => {
+    const antes = document.activeElement
+    caixa.current?.focus()
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') fechar.current()
+    }
+    window.addEventListener('keydown', tecla)
+    return () => {
+      window.removeEventListener('keydown', tecla)
+      if (antes instanceof HTMLElement) antes.focus()
+    }
+  }, [])
+
+  return (
+    <div className="drawer-fundo" onClick={onFechar}>
+      <div
+        className="drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Ficha do terreno"
+        tabIndex={-1}
+        ref={caixa}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <LotFichaPanel
+          lot={ficha.data}
+          loading={ficha.loading}
+          error={ficha.error}
+          premissas={premissas}
+          onPremissas={onPremissas}
+          salvo={salvo}
+          onBack={onFechar}
+        />
+      </div>
     </div>
   )
 }

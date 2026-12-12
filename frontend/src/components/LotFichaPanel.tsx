@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Fluxo, LotFicha, PremissasFicha, ProprietarioDireto, Residual, Restricao } from '../api/types'
-import { addLandbank, landbankDoLote, lotPdfUrl, removeLandbankLote } from '../api/client'
+import { abrirPdf, addLandbank, baixarFichaXlsx, landbankDoLote, removeLandbankLote } from '../api/client'
 import { CARTORIOS_JP, ONR_CERTIDAO_URL, textoPedidoCertidao } from '../certidao'
 import { GLOSSARY } from '../glossary'
+import { Icone } from './Icone'
 
 const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
@@ -53,7 +54,8 @@ export function LotFichaPanel({ lot, loading, error, premissas, onPremissas, sal
     <div className="ficha">
       <div className="ficha-top">
         <button className="back" onClick={onBack}>
-          ← resultados
+          <Icone nome="seta-esquerda" tamanho={15} />
+          resultados
         </button>
         <div className="seg">
           <button
@@ -103,6 +105,33 @@ function Resumo({
   const residual = lot.residual
   const [save, setSave] = useState<SaveState>('idle')
   const [saveMsg, setSaveMsg] = useState<string | null>(null)
+  const [pdf, setPdf] = useState<'idle' | 'busy'>('idle')
+  const [xlsx, setXlsx] = useState<'idle' | 'busy'>('idle')
+  const [pdfErro, setPdfErro] = useState<string | null>(null)
+
+  async function onPdf() {
+    setPdf('busy')
+    setPdfErro(null)
+    try {
+      await abrirPdf(lot.id, premissas)
+    } catch (err) {
+      setPdfErro(`PDF não saiu: ${(err as Error).message}`)
+    } finally {
+      setPdf('idle')
+    }
+  }
+
+  async function onXlsx() {
+    setXlsx('busy')
+    setPdfErro(null)
+    try {
+      await baixarFichaXlsx(lot.id, premissas)
+    } catch (err) {
+      setPdfErro(`Excel não saiu: ${(err as Error).message}`)
+    } finally {
+      setXlsx('idle')
+    }
+  }
 
   // Saved state comes from the landbank (prop `salvo`), so saving or unsaving anywhere shows here.
   async function onSaveLandbank() {
@@ -159,13 +188,13 @@ function Resumo({
 
       {lot.geometria_suspeita && (
         <div className="aviso-suspeita" role="alert">
-          ⚠ {lot.geometria_aviso ?? 'Área acima do padrão de lote urbano (gleba/ZEPA). VGV de prédio único não se aplica.'}
+          <Icone nome="alerta" tamanho={15} /> {lot.geometria_aviso ?? 'Área acima do padrão de lote urbano (gleba/ZEPA). VGV de prédio único não se aplica.'}
         </div>
       )}
 
       {lot.alertas?.map((aviso) => (
         <div key={aviso} className="aviso-alerta" role="note">
-          ⚠ {aviso}
+          <Icone nome="alerta" tamanho={15} /> {aviso}
         </div>
       ))}
 
@@ -237,7 +266,7 @@ function Resumo({
           <CustoLeitura r={residual} />
           {residual.gap_pct != null && (
             <div className={`barganha ${residual.cabe_no_bolso ? 'ok' : 'caro'}`}>
-              {residual.cabe_no_bolso ? '✓ cabe no bolso' : '✗ caro demais'}
+              {residual.cabe_no_bolso ? <><Icone nome="check" tamanho={15} /> cabe no bolso</> : <><Icone nome="fechar" tamanho={15} /> caro demais</>}
               {residual.preco_pedido != null && <> · pedido {brl.format(residual.preco_pedido)}</>} ·{' '}
               {pct(Math.abs(residual.gap_pct) * 100)} {residual.cabe_no_bolso ? 'de folga' : 'acima do máximo'}
             </div>
@@ -301,7 +330,8 @@ function Resumo({
         {salvo ? (
           <>
             <span className="btn salvo" role="status">
-              ✓ Lote salvo
+              <Icone nome="check" tamanho={15} />
+              Lote salvo
             </span>
             <button
               className="btn ghost"
@@ -322,9 +352,12 @@ function Resumo({
             {save === 'busy' ? 'salvando…' : 'Salvar lote'}
           </button>
         )}
-        <a className="btn ghost" href={lotPdfUrl(lot.id, premissas)} target="_blank" rel="noreferrer">
-          PDF
-        </a>
+        <button className="btn ghost" onClick={() => void onPdf()} disabled={pdf === 'busy'}>
+          {pdf === 'busy' ? 'gerando…' : 'PDF'}
+        </button>
+        <button className="btn ghost" onClick={() => void onXlsx()} disabled={xlsx === 'busy'}>
+          {xlsx === 'busy' ? 'gerando…' : 'Excel'}
+        </button>
       </div>
       {save === 'confirmar' && salvo && (
         <div className="unsave-confirm" role="alert">
@@ -340,6 +373,11 @@ function Resumo({
         </div>
       )}
       {save === 'error' && <div className="save-err">Não deu certo: {saveMsg}</div>}
+      {pdfErro && (
+        <div className="save-err" role="alert">
+          {pdfErro}
+        </div>
+      )}
     </div>
   )
 }
@@ -586,7 +624,7 @@ function Dossie({ lot }: { lot: LotFicha }) {
       <Row k="Endereço" val={`${lot.logradouro ?? '—'}, ${lot.bairro ?? '—'}, João Pessoa/PB`} />
       <div className="dossie-acoes">
         <button type="button" className="btn ghost" onClick={() => void copiar()}>
-          {copiado ? '✓ Dados copiados' : 'Copiar dados do pedido'}
+          {copiado ? <><Icone nome="check" tamanho={15} /> Dados copiados</> : 'Copiar dados do pedido'}
         </button>
         <a className="btn ghost" href={ONR_CERTIDAO_URL} target="_blank" rel="noopener noreferrer">
           Pedir certidão online (ONR)
