@@ -471,12 +471,19 @@ def test_equilibrio_none_quando_custos_comem_o_vgv():
     assert preco_equilibrio_m2(2760.0, 0.8, -0.1) is None
 
 
-def test_variacao_cub_mai_out_2026():
-    from src.api.viability import variacao_cub
+def test_variacao_cub_mai_nov_2026():
+    from src.api.viability import CUB_PB_R8N_REF, variacao_cub
 
+    # CUB-PB R-8 N Nov/2026 = R$ 1,729.07 (official CBIC/Sinduscon-JP table, issued 12/12/2026).
+    assert CUB_PB_R8N_REF == "nov/2026"
     periodo, anual = variacao_cub()
-    assert periodo == pytest.approx(1727.12 / 1692.01 - 1)       # ≈ 2,08%
-    assert anual == pytest.approx((1727.12 / 1692.01) ** (12 / 5) - 1)  # ≈ 5,1% a.a.
+    assert periodo == pytest.approx(1729.07 / 1692.01 - 1)       # ≈ 2,19%
+    assert anual == pytest.approx((1729.07 / 1692.01) ** (12 / 6) - 1)  # ≈ 4,4% a.a.
+
+
+def test_custo_obra_padrao_e_cub_vezes_uplift():
+    # 1,729.07 × 1.6 = 2,766.5 → rounded to the nearest R$ 10.
+    assert CUSTO_OBRA_M2_PADRAO == 2770.0
 
 
 def test_premissas_validas_e_invalidas():

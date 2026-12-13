@@ -24,23 +24,24 @@ IMPOSTOS_PCT_PADRAO = 0.06
 COMERCIALIZACAO_PCT_PADRAO = 0.05  # corretagem + marketing
 INDIRETOS_PCT_PADRAO = 0.05        # projetos, legalização, incorporação, admin de obra
 # Construction cost used to rank lots that have no cost of their own. Base: CUB-PB R-8 Normal
-# standard, official Sinduscon-JP table (NBR 12.721:2006), October/2026, issued 05/11/2026:
-# R$ 1,727.12/m² (May/2026 was R$ 1,692.01; November/2026 not published by 10/12/2026).
+# standard, official Sinduscon-JP table (NBR 12.721:2006), November/2026, read from CBIC's
+# cub.org.br report issued 12/12/2026: R$ 1,729.07/m² (Oct/2026 R$ 1,727.12; May/2026 R$ 1,692.01).
 # The table's own note says the CUB EXCLUDES foundations, elevators, installations (A/C...),
 # design fees and the builder's and developer's pay. A ~1.6x uplift (builder BDI + elevator +
-# foundations + design) gives ≈ R$ 2,760/m². This is the residual's MOST sensitive assumption,
+# foundations + design) gives ≈ R$ 2,770/m². This is the residual's MOST sensitive assumption,
 # so the lot sheet always shows it and the developer calibrates it to their own cost book.
-# Sanity: land/VGV ~15-20% on an average lot. Update CUB_PB_R8N each month from sindusconjp.com.br.
-CUB_PB_R8N = 1727.12
+# Sanity: land/VGV ~15-20% on an average lot. Update CUB_PB_R8N each month: cub.org.br (PB,
+# Sinduscon-João Pessoa) publishes it before sindusconjp.com.br.
+CUB_PB_R8N = 1729.07
 UPLIFT_SOBRE_CUB = 1.6
 CUSTO_OBRA_M2_PADRAO = round(CUB_PB_R8N * UPLIFT_SOBRE_CUB, -1)  # R$/m² built area (mid-standard high-rise JP)
 
 # Cost drift: the only public proxy for "budget variance" (a real budget standard deviation needs
-# the builder's own finished-job budgets). CUB-PB R-8 Normal, Sinduscon-JP: May/2026 → Oct/2026.
+# the builder's own finished-job budgets). CUB-PB R-8 Normal, Sinduscon-JP: May/2026 → Nov/2026.
 CUB_PB_R8N_BASE = 1692.01
 CUB_PB_R8N_BASE_REF = "mai/2026"
-CUB_PB_R8N_REF = "out/2026"
-CUB_PB_MESES = 5
+CUB_PB_R8N_REF = "nov/2026"
+CUB_PB_MESES = 6
 # Cost sensitivity band shown on the lot sheet (±10% on the construction cost per m²).
 SENSIBILIDADE_CUSTO_PCT = 0.10
 

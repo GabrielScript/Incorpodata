@@ -549,3 +549,20 @@ can be cited ("DECISOES 3").
     - To turn it on: enable `street-view-image-backend.googleapis.com` in incorpodata-app, create a
       key restricted to that API, set a daily quota, then `--update-env-vars GOOGLE_MAPS_API_KEY=...`
       on a deploy (waits for Gabriel's go).
+
+35. **Monthly sources on 2026-12-12: CUB Nov/2026 in; VSO and orla TAC not out yet** (Gabriel,
+    2026-12-12: "3,4 e 5" = TAC in the DOE-JP, November CUB, monthly VSO).
+    - CUB-PB R-8 N Nov/2026 = **R$ 1,729.07/m²** (+0.11% on Oct). Read from the official CBIC
+      report (cub.org.br, PB, Sinduscon-João Pessoa, "Tabela do CUB/m²", issued 12/12/2026; copy in
+      `data/raw/cub_cbic_pb_2026-11.pdf`). sindusconjp.com.br still lists only up to October, so
+      CBIC is the earlier source. `CUB_PB_R8N` 1727.12 → 1729.07, `CUB_PB_R8N_REF` "nov/2026",
+      drift window May→Nov (6 months). Default build cost `round(1729.07 × 1.6, -1)` = R$ 2,770/m²
+      (was 2,760). Tests first: `test_variacao_cub_mai_nov_2026`, `test_custo_obra_padrao_e_cub_vezes_uplift`;
+      full suite 379 passed.
+    - VSO: no new figure. CRECI-PB's latest Índice Creci 360° post (25/11) is still September
+      (João Pessoa 4.67%, already in `VSO_MERCADO_JP`). October's should come out late December.
+    - Orla TAC: not yet in the DOE-JP. Checked editions 1152 (10/12, 36 p.) and 1153 (11/12, 30 p.):
+      text layer searched, plus OCR (RapidOCR, scratch install) of the 34 image-only pages; no
+      "ajustamento", "TAC", "orla", "tangente" or "9.718" (2 OCR false positives). The TAC's §1
+      deadline for the extract is 5 business days = 2026-12-16; check editions from 12/12 on.
+      No app change: the tangent-line rule is already live (rev 00060-qiv and later).
