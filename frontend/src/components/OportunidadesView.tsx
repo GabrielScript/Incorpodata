@@ -1,6 +1,7 @@
 import { useAsync } from '../hooks/useApi'
 import { listOportunidades } from '../api/client'
 import type { Oportunidade } from '../api/types'
+import { Icone } from './Icone'
 
 const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
@@ -61,7 +62,7 @@ export function OportunidadesView({ bairro, onOpenLot }: Props) {
                   {o.gap_pct != null && (
                     <span className={`op-gap ${o.cabe_no_bolso ? 'ok' : 'caro'}`}>
                       {' '}
-                      · {o.cabe_no_bolso ? '✓ cabe' : '✗ caro'} {pct(Math.abs(o.gap_pct) * 100)}
+                      · {o.cabe_no_bolso ? <><Icone nome="check" tamanho={13} /> cabe</> : <><Icone nome="fechar" tamanho={13} /> caro</>} {pct(Math.abs(o.gap_pct) * 100)}
                     </span>
                   )}
                 </span>

@@ -13,8 +13,8 @@ INTERNAL_SRID = int(os.getenv("INTERNAL_SRID", "31985"))
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
-def get_engine() -> Engine:
-    url = os.getenv("DATABASE_URL", DEFAULT_URL)
+def get_engine(url: str | None = None) -> Engine:
+    url = url or os.getenv("DATABASE_URL", DEFAULT_URL)
     # values_plus_batch: executemany de SQL textual (upsert de comps) vai em páginas via
     # execute_batch em vez de 1 round-trip por linha — contra Neon remoto, 28k linhas
     # caíam de >1h para minutos. Sem efeito em execute() simples da API.

@@ -3,14 +3,18 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Mapping
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from src.api.auth import get_current_plan, get_optional_plan
 from src.api.db import get_conn
 from src.api.pdf import build_ficha_pdf
+from src.api.planilha import XLSX_MIME, build_ficha_xlsx
 from src.api.proprietarios import DIRETO_SQL, oferta_do_lote
 from src.db.database import INTERNAL_SRID
 from src.api.plans import limits_for
@@ -298,25 +302,33 @@ def lot_tiles(
     )
 
 
-def premissas_query(
-    custo_obra_m2: float | None = Query(
+class PremissasIn(BaseModel):
+    """Premises the user calibrates on the lot sheet, sent in the POST body.
+
+    Never in the URL: Cloud Run request logs keep the full URL, and a developer's cost and
+    margin are their business data. Any missing premise keeps its default.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    custo_obra_m2: float | None = Field(
         None, ge=CUSTO_OBRA_M2_MIN, le=CUSTO_OBRA_M2_MAX,
         description="custo de obra R$/m² construído; vazio = CUB-PB R8-N × 1,6",
-    ),
-    margem_alvo: float | None = Query(
-        None, ge=MARGEM_ALVO_MIN, le=MARGEM_ALVO_MAX, description="margem-alvo sobre o VGV (0–0,6)",
-    ),
-    eficiencia: float | None = Query(
-        None, ge=EFICIENCIA_MIN, le=EFICIENCIA_MAX, description="área privativa ÷ construída (0,3–1)",
-    ),
-) -> Premissas:
-    """Premises the user calibrates on the lot sheet; any missing one keeps its default."""
-    base = Premissas()
-    return Premissas(
-        custo_obra_m2=custo_obra_m2 if custo_obra_m2 is not None else base.custo_obra_m2,
-        margem_alvo=margem_alvo if margem_alvo is not None else base.margem_alvo,
-        eficiencia=eficiencia if eficiencia is not None else base.eficiencia,
     )
+    margem_alvo: float | None = Field(
+        None, ge=MARGEM_ALVO_MIN, le=MARGEM_ALVO_MAX, description="margem-alvo sobre o VGV (0–0,6)",
+    )
+    eficiencia: float | None = Field(
+        None, ge=EFICIENCIA_MIN, le=EFICIENCIA_MAX, description="área privativa ÷ construída (0,3–1)",
+    )
+
+    def premissas(self) -> Premissas:
+        base = Premissas()
+        return Premissas(
+            custo_obra_m2=self.custo_obra_m2 if self.custo_obra_m2 is not None else base.custo_obra_m2,
+            margem_alvo=self.margem_alvo if self.margem_alvo is not None else base.margem_alvo,
+            eficiencia=self.eficiencia if self.eficiencia is not None else base.eficiencia,
+        )
 
 
 def _fluxo_ficha(vgv_total: float, custo_obra: float, residual_total: float,
@@ -419,6 +431,26 @@ def _load_ficha(lot_id: int, conn: Connection, premissas: Premissas | None = Non
             {"id": lot_id},
         ).mappings().first()
 
+    listing = None
+    if lrow is not None:
+        listing = Listing(
+            anuncio_id=lrow["anuncio_id"],
+            fonte=lrow["fonte"],
+            preco=_f(lrow["preco"]),
+            area_anunc_m2=_f(lrow["area_anunc_m2"]),
+            preco_m2=_f(lrow["preco_m2"]),
+        )
+    return _montar_ficha(row, [lot_id], conn, premissas, listing)
+
+
+def _montar_ficha(
+    row: Mapping[str, Any], ids: list[int], conn: Connection, premissas: Premissas, listing: Listing | None,
+) -> LotFicha:
+    """Zoning, height, VGV, residual, cash flow and alerts from one cadastre row.
+
+    `row` is one lot (`_load_ficha`) or an assemblage aggregated as one site (`_load_conjunto`);
+    `ids` are the lots whose union sets the comps radius. Same numbers either way.
+    """
     viability = None
     if row["sigla"] is not None:
         viability = Viability(
@@ -454,16 +486,6 @@ def _load_ficha(lot_id: int, conn: Connection, premissas: Premissas | None = Non
         pavimentos_max=pavimentos_max(altura_orla) if altura_orla is not None else None,
     )
 
-    listing = None
-    if lrow is not None:
-        listing = Listing(
-            anuncio_id=lrow["anuncio_id"],
-            fonte=lrow["fonte"],
-            preco=_f(lrow["preco"]),
-            area_anunc_m2=_f(lrow["area_anunc_m2"]),
-            preco_m2=_f(lrow["preco_m2"]),
-        )
-
     # VGV: envelope (projeção térreo) × R$/m² mediano de APARTAMENTO (comps de venda).
     # Preferimos a mediana dos comps no RAIO do lote (micro-localização); caímos no bairro
     # quando o raio tem poucos comps. Faixa Q1–Q3 explícita p/ não fingir precisão de ponto.
@@ -479,9 +501,9 @@ def _load_ficha(lot_id: int, conn: Connection, premissas: Premissas | None = Non
               percentile_cont(0.25) WITHIN GROUP (ORDER BY c.preco_m2) AS q1,
               percentile_cont(0.75) WITHIN GROUP (ORDER BY c.preco_m2) AS q3,
               count(*) AS n
-            FROM market.comps c, geo.lotes l
-            WHERE l.id = :id
-              AND c.tipo = 'Apartamento' AND c.business = 'SALE'
+            FROM market.comps c,
+                 (SELECT ST_Union(geom) AS geom FROM geo.lotes WHERE id = ANY(:ids)) l
+            WHERE c.tipo = 'Apartamento' AND c.business = 'SALE'
               AND c.geom IS NOT NULL
               -- pino aproximado de portal (dezenas de anúncios no mesmo ponto) distorce a
               -- mediana espacial: fora do raio; segue valendo p/ a mediana de bairro (view)
@@ -490,7 +512,7 @@ def _load_ficha(lot_id: int, conn: Connection, premissas: Premissas | None = Non
               AND ST_DWithin(c.geom, l.geom, :raio_m)
             """
         ),
-        {"id": lot_id, "raio_m": RAIO_COMPS_M},
+        {"ids": ids, "raio_m": RAIO_COMPS_M},
     ).mappings().first()
     # Mesma normalização das siglas (upper + só A-Z0-9) — dispensa unaccent.
     prow = conn.execute(
@@ -682,16 +704,35 @@ def _load_ficha(lot_id: int, conn: Connection, premissas: Premissas | None = Non
 @router.get("/lots/{lot_id}", response_model=LotFicha)
 def get_lot(
     lot_id: int,
-    premissas: Premissas = Depends(premissas_query),
     plano: str = Depends(get_optional_plan),
     conn: Connection = Depends(get_conn),
 ) -> LotFicha:
+    """Lot sheet at the default premises (the user's own premises go by POST .../ficha)."""
+    return _ficha_resposta(lot_id, Premissas(), plano, conn)
+
+
+@router.post("/lots/{lot_id}/ficha", response_model=LotFicha)
+def post_lot_ficha(
+    lot_id: int,
+    corpo: PremissasIn,
+    plano: str = Depends(get_optional_plan),
+    conn: Connection = Depends(get_conn),
+) -> LotFicha:
+    """Lot sheet at the user's premises, sent in the body so they stay out of the logs."""
+    return _ficha_resposta(lot_id, corpo.premissas(), plano, conn)
+
+
+def _ficha_resposta(lot_id: int, premissas: Premissas, plano: str, conn: Connection) -> LotFicha:
     ficha = _load_ficha(lot_id, conn, premissas)
     if ficha is None:
         raise HTTPException(status_code=404, detail="lote não encontrado")
     ficha.proprietario_direto = oferta_do_lote(conn, lot_id)
-    # Gate freemium: tier sem vgv_detalhado vê a ficha, mas VGV e residual viram teaser
-    # bloqueado (são as saídas de DECISÃO — "quanto vende" e "quanto pagar").
+    return esconde_por_plano(ficha, plano)
+
+
+def esconde_por_plano(ficha: LotFicha, plano: str) -> LotFicha:
+    """Gate freemium: tier sem vgv_detalhado vê a ficha, mas VGV e residual viram teaser
+    bloqueado (são as saídas de DECISÃO — "quanto vende" e "quanto pagar")."""
     if not limits_for(plano).vgv_detalhado:
         if ficha.vgv is not None:
             ficha.vgv = None
@@ -780,16 +821,53 @@ def list_oportunidades(
 @router.get("/lots/{lot_id}/pdf")
 def get_lot_pdf(
     lot_id: int,
-    premissas: Premissas = Depends(premissas_query),
     plano: str = Depends(get_optional_plan),  # freemium: ver nota em list_oportunidades
     conn: Connection = Depends(get_conn),
 ) -> Response:
-    """Ficha do lote em PDF (com VGV) — levável ao comitê. Feature paga."""
+    """Ficha do lote em PDF (com VGV) — levável ao comitê. Feature paga. Premissas padrão."""
+    return _pdf_resposta(lot_id, Premissas(), plano, conn)
+
+
+@router.post("/lots/{lot_id}/pdf")
+def post_lot_pdf(
+    lot_id: int,
+    corpo: PremissasIn,
+    plano: str = Depends(get_optional_plan),
+    conn: Connection = Depends(get_conn),
+) -> Response:
+    """Lot sheet PDF at the user's premises (body, not URL: see PremissasIn)."""
+    return _pdf_resposta(lot_id, corpo.premissas(), plano, conn)
+
+
+@router.post("/lots/{lot_id}/xlsx")
+def post_lot_xlsx(
+    lot_id: int,
+    corpo: PremissasIn,
+    plano: str = Depends(get_optional_plan),
+    conn: Connection = Depends(get_conn),
+) -> Response:
+    """Lot sheet as Excel (.xlsx): the PDF's numbers and premises as real cells, plus the
+    monthly cash flow. Premises in the body, like the PDF."""
+    ficha = _ficha_exportavel(lot_id, corpo.premissas(), plano, conn, "Excel")
+    return Response(
+        content=build_ficha_xlsx(ficha),
+        media_type=XLSX_MIME,
+        headers={"Content-Disposition": f'attachment; filename="ficha-lote-{lot_id}.xlsx"'},
+    )
+
+
+def _ficha_exportavel(lot_id: int, premissas: Premissas, plano: str, conn: Connection, formato: str) -> LotFicha:
+    """The lot sheet for an export, after the plan check (same rule for PDF and Excel)."""
     if limits_for(plano).pdf_mes == 0:
-        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, "ficha em PDF disponível nos planos pagos")
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, f"ficha em {formato} disponível nos planos pagos")
     ficha = _load_ficha(lot_id, conn, premissas)
     if ficha is None:
         raise HTTPException(status_code=404, detail="lote não encontrado")
+    return ficha
+
+
+def _pdf_resposta(lot_id: int, premissas: Premissas, plano: str, conn: Connection) -> Response:
+    ficha = _ficha_exportavel(lot_id, premissas, plano, conn, "PDF")
     pdf = build_ficha_pdf(ficha)
     return Response(
         content=pdf,

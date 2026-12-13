@@ -348,3 +348,221 @@ can be cited ("DECISOES 3").
     - Tests: tests/test_proprietarios.py (14 API + 1 DB integration on the local copy); full suite
       299 passed; Playwright e2e on the local copy (form → match → pending hidden → verify → violet
       lot, filter, ficha, dossier copy → withdraw), test rows removed.
+
+28. **Lot sheet premises out of the URL** (Gabriel, 2026-12-11: "pode fazer o item das premissas nos
+    logs"). A developer's custom cost, margin and efficiency travelled as query params of
+    `GET /api/lots/{id}` and `/pdf`, and Cloud Run request logs keep the full URL.
+    - Now `POST /api/lots/{id}/ficha` and `POST /api/lots/{id}/pdf` with a JSON body (`PremissasIn`,
+      ranges as before, unknown fields refused with 422). The `GET` routes stay, always at the
+      default premises (query params ignored), so old links still open.
+    - The frontend always POSTs the ficha. The PDF button fetches the PDF by POST and opens it in a
+      new tab (blob URL; the tab opens on the click so it is not blocked as a pop-up); a browser
+      without a PDF viewer (`navigator.pdfViewerEnabled === false`) downloads `ficha-lote-ID.pdf`.
+    - Chosen over computing in the browser: the viability math stays in one place (Python).
+    - Tests: test_ficha_premissas.py (body 422s on both routes, body reaches the calculation, GET
+      ignores URL premises); full suite 307 passed; Playwright on the local copy: no premise in any
+      URL, ficha recalculates, PDF downloads headless and opens in a tab in real Chrome.
+    - No database change: deploy is code only.
+
+29. **Prompt-first redesign: search by prompt, accounts, owner incentives** (Gabriel, 2026-12-12:
+    "invés de mostrar o mapa... mostrar o melhor lote segundo um prompt"). Autonomous mode; Claude's
+    calls listed here for review. Design: docs/superpowers/specs/2026-12-12-busca-por-prompt-design.md.
+    - DeepSeek interprets, the viability engine ranks. The LLM turns the prompt into validated JSON
+      criteria (filters + weights); SQL ranks a precomputed score table. The LLM never writes
+      numbers or reasons about a specific lot. Reason: speed, cost, no invented figures, auditable.
+    - Model id: env `DEEPSEEK_MODEL`, default `deepseek-flash`. The API refuses
+      `deepseek-v4.1-flash-1017`; on 2026-12-12 the account lists only `deepseek-flash` and
+      `deepseek-v4-pro`.
+    - Privacy: only the prompt text goes to DeepSeek (servers abroad); e-mails, CPF/CNPJ and phones
+      are masked first; the prompt is never logged; the Sobre page says so. Manual filters work
+      without the LLM, and a rule parser covers a missing key or an LLM failure.
+    - New table `geo.lote_score` (default premises, vacant, zoned, no alert), built by
+      `python -m src.ingest.lote_score` with the API's own `_load_ficha`; can compute on the local
+      copy and write to Neon. Must be rebuilt after a cadastre sync, comps reload or CUB update.
+    - Land budget: keeps lots whose residual is 0.75x to 1.5x the budget (they still close the
+      target margin when bought near the budget).
+    - Accounts: incorporadora sign-up starts `pendente` until Gabriel approves it with
+      `python -m src.ingest.contas --aprovar ID [--prod]` after checking the CNPJ (no e-mail
+      infrastructure; keeps competitors and scrapers out). Owners are active at once but only reach
+      their own panel. HttpOnly session cookie, 7 days, revocable through `sessao_versao`.
+    - Shared access password RETIRED (Gabriel, interview 2026-12-12: "cada incorporadora ter sua
+      própria conta... eu vou ser o suporte"). The gate opens only with an approved incorporadora
+      session; on Cloud Run it is always on (`K_SERVICE`), locally only with `EXIGE_CONTA=1`.
+      `/api/acesso` is gone and the ACCESS_PASSWORD env is ignored. **Before deploying, create
+      and approve accounts for whoever uses the shared password today**, or they are locked out.
+    - Owner incentives (confirmed in the interview): free technical sheet of the verified lot
+      (zoning, no price) and the verified badge. "Tenho interesse" was built and then removed (not
+      chosen). Not done on purpose: telling owners what the land is worth to a developer (anchors
+      prices against the paying customers) and any ranking boost for owners.
+    - Interview 2026-12-12 (PRODUCT.md): users = director of new business + prospecting analyst,
+      office desktop first; owners = individuals, land companies and brokers with a power of
+      attorney; incorporadora accounts wait for Gabriel's approval (confirmed).
+    - Asked mid-build: a Feedback tab, and Excel (.xlsx) export of the lot sheet and the landbank
+      next to the PDF. Feedback goes to `app.feedback` (migration 20261212_feedback), read with
+      `python -m src.ingest.feedback [--prod]`; 10 messages per hour per account. Excel: openpyxl,
+      `POST /api/lots/{id}/xlsx` (same plan gate as the PDF) and `POST /api/landbank/xlsx`; text
+      that looks like a formula (=, +, -, @) is written as plain text. The landbank sheet has no
+      "saved on" column: the browser never stored that date.
+    - Frontend (Claude's calls): top bar Buscar / Explorar / Oportunidades / Landbank / Feedback /
+      Sobre; the search stays mounted across tabs, so a result survives a look at the map; the full
+      lot sheet opens in a side drawer over the search and the landbank (Esc closes); one lot at a
+      time with a 10-step rail, ← → keys and a "Ver em lista" view; the card's actions stick to the
+      bottom on short screens. Built inside the existing visual world (same tokens and fonts): the
+      home composition was fixed by the brief (centred prompt, tabs on top), so no new concept.
+    - Landbank and premises stay in the browser, now under each account (`chaveDaConta`); the first
+      account to log in on a browser inherits what was saved before accounts existed.
+    - The owner panel prefills the owner's own phone and e-mail (returned only to that owner).
+    - Test fix: `tests/test_lote_score.py` rebuilt `geo.lote_score` with 300 lots and left it that
+      way, silently shrinking the local copy (searches then only found Bessa). It now backs up the
+      table and restores it. The DB tests also delete every account under `@exemplo-teste.com.br`:
+      do not use that domain for manual browser tests.
+    - Deploy runbook (not run): (1) apply migrations 20261212_contas, 20261212_lote_score and
+      20261212_feedback to Neon; (2) build the scores on the local copy and write them with
+      `python -m src.ingest.lote_score --destino-prod`; (3) create and approve the current users'
+      accounts; (4) `gcloud run services update ... --update-env-vars DEEPSEEK_API_KEY=...` (never
+      `--set-env-vars`); (5) deploy with `--no-traffic` and a candidate tag, test, then move traffic.
+      Locally the API does not read `.env`: export DEEPSEEK_API_KEY before `uvicorn`, or the search
+      falls back to the rule parser.
+    - Not deployed. Nothing committed (commit only on Gabriel's request).
+30. **Visual world from the logo, with motion; map filters start unchecked** (Gabriel, 2026-12-12:
+    "os dois filtros no explorar ... desmarcados por default"; "design mais bonito, com movimentos
+    do design e profissional. O design está estático e genérico"; logo in `LOGO.jpeg`).
+    - Explorar filters "Ocultar lotes com alerta" and "Só proprietário direto" now start unchecked
+      (`App.tsx`). This reverses the earlier default that hid alerted lots on the map.
+    - Autonomous mode: no world-discovery question was asked (Impeccable asks for one). The direction
+      was taken from the logo Gabriel sent: forest field `#0f2a1f`, plot green, gold line art.
+      Direction contract in `.impeccable/surfaces/frontend-src-components-buscaview-tsx.md`.
+    - Tokens swapped in `index.css`: navy -> forest, teal -> plot green `#1d6a45` (6.6:1 with white),
+      cream -> sage ground `#f1f4f0`, gold kept for lines, rank and focus. PRODUCT.md's "Brand
+      Commitments" line (navy/teal) is superseded by this; DESIGN.md records the new system.
+    - New `PlantaIso.tsx`: the logo's isometric lot grid as SVG (home, result band, onboarding)
+      plus the small brand mark in the top bar. It traces in once and a gold sweep crosses the lots,
+      fast while a search runs.
+    - Motion: sliding gold rule under the active tab; cards enter by a clipped slide from the side
+      of travel with staggered content; the satellite camera settles on the lot (zoom 16.3 -> 17.6)
+      while its gold outline fades in; "Quanto pagar" counts up; the drawer slides further.
+      `prefers-reduced-motion` keeps fades and colour and drops tracing, travel and loops.
+    - Phone fixes found while checking: the top bar no longer overflows (nav scrolls inside, mark
+      only under 640 px); card actions are not sticky under 640 px; send button stays right.
+    - Two old side-stripe accents (`.row.active`, `.plain`) replaced by full border/tint.
+    - Known: going back to the Buscar tab replays the entrance animations (the tab is `hidden`,
+      so CSS animations restart). Kept: short and content stays readable.
+    - Checked: `npm run build`; pytest 355 passed, 34 skipped (DB tests; backend unchanged here);
+      Playwright at 1440x900 and 390x844 (onboarding, home, search, deck, phone, Explorar);
+      Impeccable detector clean. Local test accounts `visual@revisao-design.com.br` (#85, #86) deleted.
+    - Finish review round 1 (impeccable-finish-reviewer, disposition "fix"), all 8 applied: idle gold
+      sweep only on the search home and paused while the browser tab is hidden; home plate fits the
+      viewport and is hidden under 880 px; onboarding plate moved under the auth card (no text overlap);
+      Unicode glyph icons replaced by the SVG `Icone` set; cadastre names shown title-cased with the
+      inverted article undone (`nomeRua`/`nomeProprio` in `formato.ts`, display only: ficha and
+      exports keep the raw value); wordmark in Inter 700 through one shared `Marca` component;
+      drawn gold checkboxes on the map sidebar. DESIGN.md and `.impeccable/design.json` written by
+      impeccable-documenter from the built code.
+    - Line endings: files touched here keep the endings their git index copy uses (several earlier
+      files had flipped CRLF/LF and showed whole-file diffs; aligned, content unchanged).
+31. **Opening the local app; support password reset** (Gabriel, 2026-12-12: "Não consigo abrir o
+    incorpodata atualizado").
+    - Cause: the new version exists only on this machine (commits 06d101d/e5ab160, not deployed;
+      prod is still rev 00078-gul) and the local database, API and site had been stopped.
+    - `abrir_local.ps1` at the repo root starts the local PostGIS container, the API (exports
+      DATABASE_URL to the local copy and DEEPSEEK_API_KEY from .env, gate on) and Vite, then opens
+      http://localhost:5173. It refuses to run if DATABASE_URL is not local. `-Aprovar` lists and
+      approves accounts, `-NovaSenha ID` sets a password, `-Parar` stops everything.
+    - `python -m src.ingest.contas --nova-senha ID` (also with `--prod`): support sets a new
+      password typed twice without echo, with the sign-up rules (`problema_senha`) and bcrypt, and
+      ends every session of that account. Tests: tests/test_contas.py (2 new, watched fail first).
+    - Favicon: the brand mark as `frontend/public/favicon.svg` (the tab showed a 404).
+32. **Assemblage ("somar lotes vizinhos") with each owner's share; prod write fix** (Gabriel,
+    2026-12-12: "Prossiga" on the course gaps; "Mas se for de proprietários diferentes?").
+    - Autonomous pick: item 1 of docs/pesquisa/2026-12-12-cursos-viabilidade-terrenos.md.
+    - `POST /api/lots/conjunto` {ids: 2–4 distinct, + premises} and `GET /api/lots/{id}/vizinhos`
+      (src/api/conjunto.py). The lots must touch (≤ 1 m, cadastre slivers) and share one LUOS
+      zone; otherwise 422 with the reason. The joined site reuses the lot sheet calculation:
+      `_load_ficha` was split into the row query + `_montar_ficha`, and the comps radius now runs
+      around the union of the lots (identical for one lot).
+    - Aggregation: areas and LUOS footprint add up (footprint is linear: area × TO%); the orla
+      height comes from the lot nearest the sea; alerts are area-weighted. Honest consequence:
+      in this model joining lots adds little by itself (the real gains of assemblage, such as
+      frontage, garage layout and efficiency, are not modelled); the screen says so through the
+      "separados × juntos" line.
+    - Different owners: each lot shows its own "quanto pagar" alone and its share of the joined
+      one, split by land area (the usual basis of a barter per owner), with its inscrição for the
+      certidão. Owners stay out of the app (LGPD, DECISOES 26).
+    - Screen: "Somar lotes vizinhos" at the end of the sheet summary (SomarVizinhos.tsx): list of
+      touching lots (other-zone ones disabled, "com construção" flagged), up to 3 extra, result
+      with the per-owner table.
+    - Bug found while preparing the deploy: `engine_producao()` returns DATABASE_URL when set, so
+      `lote_score --destino-prod` and `contas --prod`, run with DATABASE_URL on the local copy as
+      documented, would have hit the LOCAL database. New `engine_neon()` (banco.py) always reads
+      Cloud Run's URL in memory; both flags use it (tests/test_banco_prod.py, watched fail).
+    - Tests: tests/test_conjunto.py (7, DB) and test_banco_prod.py (3); full suite 398 passed.
+    - Deploy authorized by Gabriel ("Pode fazer depois dessas features, o deploy"); NOT done yet
+      at this checkpoint. Neon read on 2026-12-12: app.users without the new columns, no
+      geo.lote_score, no app.feedback, 2 users. Runbook in session_state.
+
+33. **Deploy of 2026-12-12 done; API image was missing `requests`** (Gabriel authorized the deploy
+    after item 32).
+    - Neon, before the deploy: migrations 20261212_contas, _lote_score and _feedback applied (one
+      transaction each); geo.lote_score copied from the local copy (19,539 rows); both existing
+      accounts (#1, #3) are active incorporadoras.
+    - First candidate (rev 00081-ceh) did not start: src/busca/llm.py imports `requests`, which
+      `requirements-api.txt` (the only file the Cloud Run image installs) did not list. Added
+      `requests>=2.31` there (UNCOMMITTED, for Gabriel). Checked in a clean venv with only
+      requirements-api.txt that `src.api.main` imports.
+    - DEEPSEEK_API_KEY passed with `--update-env-vars` on the candidate deploy itself (no extra
+      revision with old code). Env now has 6 vars.
+    - Rev incorpodata-00082-cuq (HEAD 539f5a0 + the requirements fix): smoke 17/17 on the candidate
+      and again on the public URL (health, 401 without session, index, favicon, public owner form
+      422, contas/eu, lots, ficha GET/POST premises, extra field 422, PDF, Excel, vizinhos,
+      conjunto 233001+232998 with shares summing to 1, busca via DeepSeek, oportunidades, tile).
+      Traffic 100% to it, tag removed. Rollback: `update-traffic --to-revisions
+      incorpodata-00078-gul=100` (old code ignores the new columns and tables; it still has
+      ACCESS_PASSWORD).
+    - From now on users need an account; the shared ACCESS_PASSWORD no longer gates anything.
+
+34. **Street View preview in the lot sheet** (Gabriel, 2026-12-12: "yes, build the Street View
+    preview").
+    - Google terms checked on 2026-12-12 (Street View Static API policies, updated 2026-12-09):
+      Google Maps content may not be stored or cached by us; only the panorama id may be kept.
+      So the first plan (cache each lot's image) was dropped: nothing is stored on the server.
+    - Prices (core services pricing list, 2026-12-12): Street View Metadata is free with no cap;
+      Static Street View has 10,000 free images a month, then US$ 7 per 1,000.
+    - `src/api/streetview.py`: `GET /api/lots/{id}/streetview` runs the free metadata call
+      (nearest outdoor panorama within 60 m of the lot's point) and returns the panorama id, the
+      heading that faces the lot (none when the panorama is on the point), the photo month and the
+      distance. `GET /api/streetview/imagem?pano=&heading=` fetches the 640x360 image with the
+      server's key (the key never reaches the browser) and passes Google's max-age on as
+      `private`; without one, `private, no-store`. Both sit behind the account gate.
+    - Cost brake: `STREETVIEW_LIMITE_DIA` images per instance per UTC day (default 300); past it
+      the metadata route says "limite" and the sheet shows only the link. The hard cap is a daily
+      quota in the Cloud console. Errors log only the exception type (a requests error message can
+      carry the URL, and so the key).
+    - No `GOOGLE_MAPS_API_KEY` → feature off, Google is never called, the sheet keeps the old
+      "Ver na rua" link. Prod has no key yet.
+    - Screen: `StreetViewPreview.tsx` replaces the link block: photo (fades in), caption
+      "Google Maps · foto de mai/2023 · tirada a ~24 m do lote" ("Google Maps" untranslated, 12 px,
+      #5e5e5e as the attribution rules ask), the photo and the link open that panorama facing the
+      lot; "Sem foto de rua a até 60 m do lote" when there is none.
+    - Tests: tests/test_streetview.py (20, no network, no DB); full suite 378 passed. Browser check
+      on the local app with Google mocked (photo, caption, links) and with the feature off (link
+      only).
+    - To turn it on: enable `street-view-image-backend.googleapis.com` in incorpodata-app, create a
+      key restricted to that API, set a daily quota, then `--update-env-vars GOOGLE_MAPS_API_KEY=...`
+      on a deploy (waits for Gabriel's go).
+
+35. **Monthly sources on 2026-12-12: CUB Nov/2026 in; VSO and orla TAC not out yet** (Gabriel,
+    2026-12-12: "3,4 e 5" = TAC in the DOE-JP, November CUB, monthly VSO).
+    - CUB-PB R-8 N Nov/2026 = **R$ 1,729.07/m²** (+0.11% on Oct). Read from the official CBIC
+      report (cub.org.br, PB, Sinduscon-João Pessoa, "Tabela do CUB/m²", issued 12/12/2026; copy in
+      `data/raw/cub_cbic_pb_2026-11.pdf`). sindusconjp.com.br still lists only up to October, so
+      CBIC is the earlier source. `CUB_PB_R8N` 1727.12 → 1729.07, `CUB_PB_R8N_REF` "nov/2026",
+      drift window May→Nov (6 months). Default build cost `round(1729.07 × 1.6, -1)` = R$ 2,770/m²
+      (was 2,760). Tests first: `test_variacao_cub_mai_nov_2026`, `test_custo_obra_padrao_e_cub_vezes_uplift`;
+      full suite 379 passed.
+    - VSO: no new figure. CRECI-PB's latest Índice Creci 360° post (25/11) is still September
+      (João Pessoa 4.67%, already in `VSO_MERCADO_JP`). October's should come out late December.
+    - Orla TAC: not yet in the DOE-JP. Checked editions 1152 (10/12, 36 p.) and 1153 (11/12, 30 p.):
+      text layer searched, plus OCR (RapidOCR, scratch install) of the 34 image-only pages; no
+      "ajustamento", "TAC", "orla", "tangente" or "9.718" (2 OCR false positives). The TAC's §1
+      deadline for the extract is 5 business days = 2026-12-16; check editions from 12/12 on.
+      No app change: the tangent-line rule is already live (rev 00060-qiv and later).

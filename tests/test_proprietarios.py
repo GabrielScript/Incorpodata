@@ -66,7 +66,7 @@ class _FakeConn:
 
 @pytest.fixture(autouse=True)
 def _limpo(monkeypatch):
-    monkeypatch.delenv("ACCESS_PASSWORD", raising=False)
+    monkeypatch.delenv("EXIGE_CONTA", raising=False)
     monkeypatch.delenv("K_SERVICE", raising=False)
     proprietarios.freio_ofertas._falhas.clear()
     yield
@@ -145,7 +145,7 @@ def test_formulario_fica_fora_da_senha_e_o_resto_nao():
 
 
 def test_formulario_aceito_com_trava_ligada(api, monkeypatch):
-    monkeypatch.setenv("ACCESS_PASSWORD", "k7mq-4tzr-9hxw")
+    monkeypatch.setenv("EXIGE_CONTA", "1")
     client, _ = api
     assert client.post(URL, json=_oferta()).status_code == 201
     assert client.get("/api/lots").status_code == 401

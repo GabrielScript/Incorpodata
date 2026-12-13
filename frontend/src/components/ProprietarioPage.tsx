@@ -1,5 +1,6 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { CONSENTIMENTO_VERSAO, enviarOferta, type OfertaProprietario } from '../api/client'
+import { Marca as MarcaIncorpo } from './PlantaIso'
 
 /**
  * Public page (/proprietario, outside the access password): a land owner offers the lot directly
@@ -26,13 +27,20 @@ function numero(v: string): number | undefined {
   return Number.isFinite(n) && n > 0 ? n : undefined
 }
 
-export function ProprietarioPage() {
+interface Props {
+  /** Inside the owner panel: no page frame or brand, contact prefilled from the account. */
+  embutido?: boolean
+  inicial?: { nome?: string | null; telefone?: string | null; email?: string | null }
+  onEnviado?: () => void
+}
+
+export function ProprietarioPage({ embutido = false, inicial, onEnviado }: Props = {}) {
   const id = useId()
   const [retirar, setRetirar] = useState(false)
   const [relacao, setRelacao] = useState<Relacao>('proprietario')
-  const [nome, setNome] = useState('')
-  const [telefone, setTelefone] = useState('')
-  const [email, setEmail] = useState('')
+  const [nome, setNome] = useState(inicial?.nome ?? '')
+  const [telefone, setTelefone] = useState(inicial?.telefone ?? '')
+  const [email, setEmail] = useState(inicial?.email ?? '')
   const [endereco, setEndereco] = useState('')
   const [bairro, setBairro] = useState('')
   const [inscricao, setInscricao] = useState('')
@@ -47,6 +55,10 @@ export function ProprietarioPage() {
   async function enviar(e: FormEvent) {
     e.preventDefault()
     setErro(null)
+    if (endereco.trim().length < 5) {
+      setErro('Informe o endereço do terreno (rua e número ou um ponto de referência).')
+      return
+    }
     if (!telefone.trim() && !email.trim()) {
       setErro('Informe um telefone ou um e-mail para contato.')
       return
@@ -74,6 +86,7 @@ export function ProprietarioPage() {
         site: site || undefined,
       })
       setEstado('enviado')
+      onEnviado?.()
     } catch (err) {
       setErro((err as Error).message)
       setEstado('editando')
@@ -82,30 +95,27 @@ export function ProprietarioPage() {
 
   if (estado === 'enviado') {
     return (
-      <div className="prop-page">
-        <main className="prop-card" aria-live="polite">
-          <Marca />
+      <Moldura embutido={embutido} vivo>
           <h1>{retirar ? 'Pedido de retirada recebido' : 'Terreno recebido. Obrigado!'}</h1>
           <p>
             {retirar
               ? 'Vamos tirar o seu terreno do IncorpoData e apagar os seus dados. Se precisarmos confirmar algo, falamos pelo contato que você deixou.'
               : 'Antes de mostrar o terreno às incorporadoras, vamos confirmar que você é o proprietário (ou o representa). Entramos em contato pelo telefone ou e-mail informado.'}
           </p>
-        </main>
-      </div>
+      </Moldura>
     )
   }
 
   return (
-    <div className="prop-page">
-      <main className="prop-card">
-        <Marca />
-        <h1>Tem um terreno em João Pessoa?</h1>
-        <p className="prop-lead">
-          Cadastre aqui e o seu terreno aparece, com o seu contato, para as incorporadoras e
-          construtoras que usam o IncorpoData para escolher onde construir. Sem corretor no meio e
-          sem comissão: a negociação é direta entre você e a incorporadora.
-        </p>
+    <Moldura embutido={embutido}>
+        <h1>{embutido ? 'Cadastrar um terreno' : 'Tem um terreno em João Pessoa?'}</h1>
+        {!embutido && (
+          <p className="prop-lead">
+            Cadastre aqui e o seu terreno aparece, com o seu contato, para as incorporadoras e
+            construtoras que usam o IncorpoData para escolher onde construir. Sem corretor no meio e
+            sem comissão: a negociação é direta entre você e a incorporadora.
+          </p>
+        )}
 
         <div className="prop-modo" role="group" aria-label="O que você quer fazer">
           <button type="button" className={retirar ? '' : 'on'} aria-pressed={!retirar} onClick={() => setRetirar(false)}>
@@ -219,6 +229,24 @@ export function ProprietarioPage() {
             {estado === 'enviando' ? 'Enviando…' : retirar ? 'Pedir a retirada' : 'Enviar meu terreno'}
           </button>
         </form>
+    </Moldura>
+  )
+}
+
+/** Public page: full-page card with the brand. Embedded: a plain section inside the panel. */
+function Moldura({ embutido, vivo, children }: { embutido: boolean; vivo?: boolean; children: ReactNode }) {
+  if (embutido) {
+    return (
+      <section className="prop-card prop-embutido" aria-live={vivo ? 'polite' : undefined}>
+        {children}
+      </section>
+    )
+  }
+  return (
+    <div className="prop-page">
+      <main className="prop-card" aria-live={vivo ? 'polite' : undefined}>
+        <Marca />
+        {children}
       </main>
     </div>
   )
@@ -227,8 +255,7 @@ export function ProprietarioPage() {
 function Marca() {
   return (
     <a className="prop-marca" href="/proprietario">
-      <span className="brand-incorpo">Incorpo</span>
-      <span>Data</span>
+      <MarcaIncorpo />
     </a>
   )
 }

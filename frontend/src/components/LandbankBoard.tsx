@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { LandbankItem } from '../api/types'
 import {
+  baixarLandbankXlsx,
   ESTAGIOS,
   ESTAGIO_LABELS,
   type Estagio,
@@ -20,6 +21,20 @@ export function LandbankBoard({ onOpenLot }: Props) {
   const [items, setItems] = useState<LandbankItem[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [exportando, setExportando] = useState(false)
+  const [exportErro, setExportErro] = useState<string | null>(null)
+
+  async function exportar() {
+    setExportando(true)
+    setExportErro(null)
+    try {
+      await baixarLandbankXlsx()
+    } catch (e) {
+      setExportErro((e as Error).message)
+    } finally {
+      setExportando(false)
+    }
+  }
 
   async function reload() {
     setLoading(true)
@@ -57,14 +72,24 @@ export function LandbankBoard({ onOpenLot }: Props) {
     <div className="lb">
       <div className="lb-head">
         Landbank · <strong>{total}</strong> {total === 1 ? 'lote salvo' : 'lotes salvos'} ·{' '}
-        <span title="A lista fica guardada só neste navegador: não aparece em outro computador e some se você limpar os dados do site.">
+        <span title="A lista fica guardada só neste navegador, na sua conta: não aparece em outro computador e some se você limpar os dados do site.">
           neste navegador
         </span>
+        {total > 0 && (
+          <button className="btn ghost lb-exportar" type="button" onClick={() => void exportar()} disabled={exportando}>
+            {exportando ? 'gerando…' : 'Exportar para Excel'}
+          </button>
+        )}
       </div>
+      {exportErro && (
+        <div className="save-err" role="alert">
+          Excel não saiu: {exportErro}
+        </div>
+      )}
       {total === 0 ? (
         <div className="lb-empty">
           <strong>Nenhum lote salvo ainda.</strong>
-          <p>Em Explorar, abra a ficha de um lote e clique em “+ landbank”.</p>
+          <p>Na busca, clique em “Salvar no landbank” no terreno que interessar, ou salve pela ficha de um lote.</p>
           <p>
             A lista fica guardada só neste navegador — ninguém mais vê, e ela não acompanha você
             em outro computador.
@@ -137,7 +162,7 @@ function LbCard({
 
   return (
     <div className="lb-card" aria-busy={busy}>
-      <button className="lb-card-title" onClick={() => onOpenLot(item.lote_id)} title="ver no mapa">
+      <button className="lb-card-title" onClick={() => onOpenLot(item.lote_id)} title="abrir a ficha">
         {item.logradouro ?? `Lote ${item.lote_id}`}
       </button>
       <div className="lb-card-sub">
@@ -165,7 +190,7 @@ function LbCard({
       />
       <div className="lb-card-actions">
         <button className="lb-link" onClick={() => onOpenLot(item.lote_id)}>
-          ver no mapa
+          abrir ficha
         </button>
         <button className="lb-link danger" onClick={() => void remove()} disabled={busy}>
           remover

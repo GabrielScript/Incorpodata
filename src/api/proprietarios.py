@@ -132,19 +132,26 @@ def receber_oferta(
         return OfertaRecebida()
 
     lote_id = lote_pelo_codigo(conn, codigo_lote(body.inscricao))
+    # Sent while logged in as an owner: linked to the account, so its status shows in the panel.
+    from src.api.contas import conta_da_requisicao  # late import: contas imports this module's deps
+
+    conta = conta_da_requisicao(request)
+    conta_id = conta.id if conta is not None and conta.tipo == "proprietario" else None
     conn.execute(
         text(
             """
             INSERT INTO market.oferta_proprietario (
                 pedido, relacao, nome, telefone, email, endereco, bairro, inscricao_informada,
-                lote_id, area_m2, preco_pedido, mensagem, consentimento_versao, consentimento_em
+                lote_id, area_m2, preco_pedido, mensagem, consentimento_versao, consentimento_em,
+                conta_id
             ) VALUES (
                 :pedido, :relacao, :nome, :telefone, :email, :endereco, :bairro, :inscricao,
-                :lote_id, :area_m2, :preco_pedido, :mensagem, :versao, :agora
+                :lote_id, :area_m2, :preco_pedido, :mensagem, :versao, :agora, :conta_id
             )
             """
         ),
         {
+            "conta_id": conta_id,
             "pedido": body.pedido,
             "relacao": body.relacao,
             "nome": body.nome,

@@ -1,6 +1,8 @@
 import { memo, useEffect, useState } from 'react'
 import type { LotProperties } from '../api/types'
 import { SORT_LABELS, type LotCollection, type LotSort } from '../api/client'
+import { Icone } from './Icone'
+import { nomeRua } from '../formato'
 
 const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
 const fmtM2 = (v: number) => `${nf0.format(v)} m²`
@@ -74,13 +76,14 @@ const ResultRow = memo(function ResultRow({
   return (
     <li>
       <button className={`row${active ? ' active' : ''}`} onClick={() => onSelect(id)}>
-        <span className="row-main">{p.logradouro ?? `Lote ${id}`}</span>
+        <span className="row-main">{p.logradouro ? nomeRua(p.logradouro) : `Lote ${id}`}</span>
         <span className="row-sub">
           {p.area_m2 != null && <>{fmtM2(p.area_m2)} · </>}
           {p.sigla ?? 's/ zona'}
           {p.alerta && (
             <span className="row-alerta" title="Possível construção, água, preservação, área protegida ou gleba — veja a ficha">
-              ⚠ alerta
+              <Icone nome="alerta" tamanho={13} />
+              alerta
             </span>
           )}
           {p.direto && (

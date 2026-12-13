@@ -32,3 +32,14 @@ def engine_producao() -> Engine:
     if not os.getenv("DATABASE_URL"):
         os.environ["DATABASE_URL"] = _database_url_do_cloud_run()
     return get_engine()
+
+
+def engine_neon() -> Engine:
+    """Always the production database (Cloud Run's DATABASE_URL), whatever DATABASE_URL says here.
+
+    For `--prod` / `--destino-prod` flags, which run with DATABASE_URL pointing at the local copy.
+    The URL stays in memory: not written to the environment, a file or a log.
+    """
+    from src.db.database import get_engine
+
+    return get_engine(_database_url_do_cloud_run())

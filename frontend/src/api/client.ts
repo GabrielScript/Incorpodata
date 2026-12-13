@@ -1,17 +1,24 @@
 import type { FeatureCollection } from 'geojson'
-import type { LandbankItem, LotFicha, Oportunidade, PremissasFicha } from './types'
+import type {
+  ConjuntoFicha,
+  LandbankItem,
+  LotFicha,
+  Oportunidade,
+  PremissasFicha,
+  StreetViewInfo,
+  TipoFeedback,
+  Vizinho,
+} from './types'
 
-const BASE = '/api'
+export const BASE = '/api'
 
-// Acesso por senha única (src/api/access.py): a senha certa grava um cookie HttpOnly de 30
-// dias e o navegador o manda sozinho em toda chamada /api — inclusive tiles do mapa e PDF.
-// Sem contas: a API de auth (/api/auth) e o landbank por conta (/api/landbank) seguem no
-// backend, sem uso pelo frontend.
+// Access (src/api/access.py, contas.py): one account per company. Login sets an HttpOnly
+// session cookie that the browser sends on every /api call, map tiles and PDFs included.
 
-/** Disparado quando a API responde 401 (cookie expirou ou a senha foi trocada). */
+/** Fired when the API answers 401 (session expired, account blocked, logged out elsewhere). */
 export const ACESSO_EXPIRADO = 'incorpodata:acesso-expirado'
 
-function avisa401(res: Response): void {
+export function avisa401(res: Response): void {
   if (res.status === 401) window.dispatchEvent(new Event(ACESSO_EXPIRADO))
 }
 
@@ -22,47 +29,94 @@ async function json<T>(url: string): Promise<T> {
   return (await res.json()) as T
 }
 
-/** Request que extrai `detail` do erro da API quando houver (ex.: 402 do gate de planos). */
-async function req<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init)
-  avisa401(res)
-  if (res.status === 204) return undefined as T
-  if (!res.ok) {
-    let detail = `${res.status} ${res.statusText}`
-    try {
-      const j = (await res.json()) as { detail?: string }
-      if (j?.detail) detail = j.detail
-    } catch {
-      /* corpo não-JSON */
-    }
-    throw new Error(detail)
-  }
-  return (await res.json()) as T
+/** Readable names of form fields, for validation messages (pydantic `loc`). */
+const CAMPOS: Record<string, string> = {
+  nome: 'nome', email: 'e-mail', senha: 'senha', telefone: 'telefone', empresa: 'empresa',
+  cnpj: 'CNPJ', mensagem: 'mensagem', prompt: 'busca', area_min: 'área mínima',
+  area_max: 'área máxima', orcamento_terreno: 'orçamento', endereco: 'endereço', bairro: 'bairro',
+  inscricao: 'inscrição do IPTU', area_m2: 'área', preco_pedido: 'preço pedido',
 }
 
-// ───────── acesso (senha única) ─────────
-export const acessoLiberado = async (): Promise<boolean> => {
-  const res = await fetch(`${BASE}/acesso`)
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
-  return ((await res.json()) as { liberado: boolean }).liberado
+/** Pydantic's English messages, in the person's terms (the API validates in English). */
+function traduzValidacao(msg: string): string {
+  const n = (re: RegExp) => msg.match(re)?.[1]
+  const min = n(/at least (\d+) characters?/)
+  if (min) return `use pelo menos ${min} caracteres`
+  const max = n(/at most (\d+) characters?/)
+  if (max) return `use no máximo ${max} caracteres`
+  if (/greater than/.test(msg)) return 'o valor precisa ser maior'
+  if (/less than/.test(msg)) return 'o valor precisa ser menor'
+  if (/valid number|valid integer/.test(msg)) return 'use só números'
+  if (/Field required/.test(msg)) return 'preencha este campo'
+  return msg
 }
 
-/** Envia a senha. Rejeita com a mensagem da API (senha incorreta, muitas tentativas). */
-export async function entrarComSenha(senha: string): Promise<void> {
-  const res = await fetch(`${BASE}/acesso`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ senha }),
-  })
-  if (res.ok) return
+/** The API's error as a sentence: its `detail` string, or the first validation problem. */
+export async function erroDaApi(res: Response): Promise<Error> {
   let detail = `${res.status} ${res.statusText}`
   try {
     const j = (await res.json()) as { detail?: unknown }
     if (typeof j?.detail === 'string') detail = j.detail
+    else if (Array.isArray(j?.detail) && j.detail.length > 0) {
+      const e = j.detail[0] as { msg?: string; loc?: unknown[] }
+      const chave = Array.isArray(e.loc) ? String(e.loc[e.loc.length - 1]) : ''
+      const msg = traduzValidacao((e.msg ?? '').replace(/^Value error, /, ''))
+      detail = CAMPOS[chave] ? `Confira o campo ${CAMPOS[chave]}: ${msg}.` : msg || detail
+    }
   } catch {
-    /* corpo não-JSON */
+    /* non-JSON body */
   }
-  throw new Error(detail)
+  return new Error(detail)
+}
+
+/** Request that turns API errors into readable messages (402 plan gate, 422, 429…). */
+export async function req<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init)
+  avisa401(res)
+  if (res.status === 204) return undefined as T
+  if (!res.ok) throw await erroDaApi(res)
+  return (await res.json()) as T
+}
+
+export const postJson = (corpo: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(corpo),
+})
+
+// ───────── per-account browser storage ─────────
+// Landbank and premises stay in this browser (never on the server), now under the logged-in
+// account: two companies sharing a computer never see each other's pipeline. The first account
+// to log in on a browser inherits what was saved before accounts existed (2026-12-12).
+let contaNoNavegador: number | null = null
+
+export function usarContaNoNavegador(id: number | null): void {
+  contaNoNavegador = id
+  if (id == null) return
+  for (const base of [LANDBANK_KEY, PREMISSAS_KEY]) {
+    try {
+      const legado = localStorage.getItem(base)
+      if (legado != null && localStorage.getItem(chaveDaConta(base)) == null) {
+        localStorage.setItem(chaveDaConta(base), legado)
+        localStorage.removeItem(base)
+      }
+    } catch {
+      /* storage blocked: nothing to move */
+    }
+  }
+}
+
+export const chaveDaConta = (base: string): string =>
+  contaNoNavegador == null ? base : `${base}:${contaNoNavegador}`
+
+/** Saves a downloaded file (Excel, PDF fallback) under the given name. */
+export function baixarArquivo(blob: Blob, nome: string): void {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = nome
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 // ───────── owner offers (public form at /proprietario) ─────────
@@ -95,25 +149,8 @@ export async function enviarOferta(o: OfertaProprietario): Promise<{ lote_encont
     body: JSON.stringify(o),
   })
   if (res.ok) return (await res.json()) as { lote_encontrado: boolean }
-  let detail = 'Não foi possível enviar agora. Tente de novo em instantes.'
-  try {
-    const j = (await res.json()) as { detail?: unknown }
-    if (typeof j?.detail === 'string') detail = j.detail
-    else if (Array.isArray(j?.detail) && j.detail.length > 0) {
-      const e = j.detail[0] as { msg?: string; loc?: unknown[] }
-      const campo = Array.isArray(e.loc) ? String(e.loc[e.loc.length - 1]) : ''
-      const msg = (e.msg ?? '').replace(/^Value error, /, '')
-      detail = campo && campo !== 'body' ? `Confira o campo "${campo}": ${msg}` : msg || detail
-    }
-  } catch {
-    /* corpo não-JSON */
-  }
-  throw new Error(detail)
-}
-
-export async function sairDoAcesso(): Promise<void> {
-  await fetch(`${BASE}/acesso`, { method: 'DELETE' })
-  window.dispatchEvent(new Event(ACESSO_EXPIRADO))
+  if (res.status >= 500) throw new Error('Não foi possível enviar agora. Tente de novo em instantes.')
+  throw await erroDaApi(res)
 }
 
 export type LotSort =
@@ -182,31 +219,116 @@ export function listLots(f: LotFilters): Promise<LotCollection> {
 export const lotTilesUrl = (f: Omit<LotFilters, 'sort'>) =>
   `${window.location.origin}${BASE}/tiles/lotes/{z}/{x}/{y}.pbf?${recorteParams(f).toString()}`
 
-/** Query string das premissas da ficha (só as que o usuário mudou). */
-export function premissasQuery(p?: PremissasFicha): string {
-  const q = new URLSearchParams()
-  if (p?.custo_obra_m2 != null) q.set('custo_obra_m2', String(p.custo_obra_m2))
-  if (p?.margem_alvo != null) q.set('margem_alvo', String(p.margem_alvo))
-  if (p?.eficiencia != null) q.set('eficiencia', String(p.eficiencia))
-  const s = q.toString()
-  return s ? `?${s}` : ''
+/** Premissas da ficha num POST (só as que o usuário mudou; as outras ficam no padrão do
+ *  servidor). No corpo, nunca na URL: o log de requisições do Cloud Run guarda a URL inteira, e
+ *  custo e margem de cada incorporadora são dados do negócio dela. */
+function postPremissas(p?: PremissasFicha): RequestInit {
+  return postJson({
+    custo_obra_m2: p?.custo_obra_m2 ?? undefined,
+    margem_alvo: p?.margem_alvo ?? undefined,
+    eficiencia: p?.eficiencia ?? undefined,
+  })
+}
+
+/** Where the user's premises are kept (per account, see usarContaNoNavegador). */
+export const PREMISSAS_KEY = 'incorpodata:premissas'
+
+export function lerPremissas(): PremissasFicha {
+  try {
+    const raw = localStorage.getItem(chaveDaConta(PREMISSAS_KEY))
+    return raw ? (JSON.parse(raw) as PremissasFicha) : {}
+  } catch {
+    return {}
+  }
+}
+
+export function gravarPremissas(p: PremissasFicha): void {
+  try {
+    localStorage.setItem(chaveDaConta(PREMISSAS_KEY), JSON.stringify(p))
+  } catch {
+    /* storage blocked: premises last for this visit only */
+  }
 }
 
 export const getLot = (id: number, p?: PremissasFicha) =>
-  json<LotFicha>(`${BASE}/lots/${id}${premissasQuery(p)}`)
+  req<LotFicha>(`${BASE}/lots/${id}/ficha`, postPremissas(p))
+
+/** Lots touching this one: candidates to join into one site. */
+export const getVizinhos = (id: number) => json<Vizinho[]>(`${BASE}/lots/${id}/vizinhos`)
+
+/** Nearest street photo of the lot (free metadata check); the image itself comes from
+ * `${BASE}/streetview/imagem`, fetched by the server with its key. */
+export const getStreetView = (id: number) => json<StreetViewInfo>(`${BASE}/lots/${id}/streetview`)
+
+/** Viability of 2–4 adjacent lots as one site, with each owner's share. Premises go in the body. */
+export const getConjunto = (ids: number[], p?: PremissasFicha) =>
+  req<ConjuntoFicha>(
+    `${BASE}/lots/conjunto`,
+    postJson({
+      ids,
+      custo_obra_m2: p?.custo_obra_m2 ?? undefined,
+      margem_alvo: p?.margem_alvo ?? undefined,
+      eficiencia: p?.eficiencia ?? undefined,
+    }),
+  )
 
 // Ranking de oportunidades por valor residual (público enquanto o gate de planos está off).
 export const listOportunidades = (bairro: string, limit = 20) =>
   req<Oportunidade[]>(`${BASE}/oportunidades?bairro=${encodeURIComponent(bairro)}&limit=${limit}`)
 
-// PDF da ficha (rota pública; abre direto no navegador).
-export const lotPdfUrl = (id: number, p?: PremissasFicha) => `${BASE}/lots/${id}/pdf${premissasQuery(p)}`
+/** PDF da ficha com as premissas do usuário (POST, ver postPremissas), aberto numa aba nova.
+ *  A aba abre já no clique: depois do `await` o navegador bloquearia o pop-up. Navegador sem
+ *  visualizador de PDF (ou aba bloqueada): o PDF é baixado, sem deixar aba vazia para trás. */
+export async function abrirPdf(id: number, p?: PremissasFicha): Promise<void> {
+  const aba = navigator.pdfViewerEnabled === false ? null : window.open('', '_blank')
+  if (aba) {
+    aba.document.title = 'IncorpoData — PDF'
+    aba.document.body.textContent = 'Gerando o PDF da ficha…'
+  }
+  try {
+    const res = await fetch(`${BASE}/lots/${id}/pdf`, postPremissas(p))
+    avisa401(res)
+    if (!res.ok) throw await erroDaApi(res)
+    const blob = await res.blob()
+    if (aba) {
+      const url = URL.createObjectURL(blob)
+      aba.location.href = url
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } else {
+      baixarArquivo(blob, `ficha-lote-${id}.pdf`)
+    }
+  } catch (err) {
+    aba?.close()
+    throw err
+  }
+}
+
+/** Lot sheet as Excel (.xlsx) at the user's premises: same numbers as the PDF, as real cells. */
+export async function baixarFichaXlsx(id: number, p?: PremissasFicha): Promise<void> {
+  const res = await fetch(`${BASE}/lots/${id}/xlsx`, postPremissas(p))
+  avisa401(res)
+  if (!res.ok) throw await erroDaApi(res)
+  baixarArquivo(await res.blob(), `ficha-lote-${id}.xlsx`)
+}
+
+/** The landbank as Excel: the browser sends its list, the API adds each lot's numbers. */
+export async function baixarLandbankXlsx(): Promise<void> {
+  const itens = lbRead().map((i) => ({ lote_id: i.lote_id, estagio: i.estagio, notas: i.notas ?? undefined }))
+  if (itens.length === 0) throw new Error('o landbank está vazio')
+  const res = await fetch(`${BASE}/landbank/xlsx`, postJson({ itens }))
+  avisa401(res)
+  if (!res.ok) throw await erroDaApi(res)
+  baixarArquivo(await res.blob(), 'landbank-incorpodata.xlsx')
+}
+
+/** Feedback tab. `pagina` is the view the person came from (context only). */
+export const enviarFeedback = (tipo: TipoFeedback, mensagem: string, pagina?: string) =>
+  req<{ id: number }>(`${BASE}/feedback`, postJson({ tipo, mensagem, pagina }))
 
 // ───────── landbank (pipeline de lotes salvos, no navegador de cada um) ─────────
-// Sem login, cada pessoa tem a própria lista no localStorage deste navegador: ninguém vê a
-// lista de ninguém (construtoras concorrentes usam o mesmo link). Não sincroniza entre
-// aparelhos e some se o navegador limpar os dados do site. Async p/ manter a assinatura da
-// versão por API — o LandbankBoard não muda.
+// Each account has its own list in this browser's localStorage (chaveDaConta): nobody sees
+// anyone else's list. It does not sync across devices and goes away if the browser clears the
+// site's data. Async to keep the old API-backed signature, so LandbankBoard did not change.
 export const ESTAGIOS = [
   'triagem',
   'analise',
@@ -226,13 +348,13 @@ export const ESTAGIO_LABELS: Record<Estagio, string> = {
   descartado: 'Descartado',
 }
 
-const LANDBANK_KEY = 'incorpodata_landbank'
+export const LANDBANK_KEY = 'incorpodata_landbank'
 /** Fired on every landbank change, so the map repaints saved lots without a reload. */
 export const LANDBANK_MUDOU = 'incorpodata:landbank'
 
 function lbRead(): LandbankItem[] {
   try {
-    const raw = localStorage.getItem(LANDBANK_KEY)
+    const raw = localStorage.getItem(chaveDaConta(LANDBANK_KEY))
     const v: unknown = raw ? JSON.parse(raw) : []
     return Array.isArray(v) ? (v as LandbankItem[]) : []
   } catch {
@@ -242,7 +364,7 @@ function lbRead(): LandbankItem[] {
 
 function lbWrite(items: LandbankItem[]): void {
   try {
-    localStorage.setItem(LANDBANK_KEY, JSON.stringify(items))
+    localStorage.setItem(chaveDaConta(LANDBANK_KEY), JSON.stringify(items))
   } catch {
     throw new Error('o navegador não deixou salvar (modo anônimo ou armazenamento cheio)')
   }

@@ -1,14 +1,15 @@
-"""Lot sheet premises (query params), the cash-flow block and their PDF rendering (no DB)."""
+"""Lot sheet premises (POST body, never the URL), the cash-flow block and their PDF (no DB)."""
 from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
 
+from src.api import lots
 from src.api.db import get_conn
-from src.api.lots import _fluxo_ficha, premissas_query
+from src.api.lots import PremissasIn, _fluxo_ficha
 from src.api.main import app
 from src.api.pdf import build_ficha_pdf
-from src.api.schemas import LotFicha, Restricao, Residual
+from src.api.schemas import LotFicha, Residual, Restricao
 from src.api.viability import CUSTO_OBRA_M2_PADRAO, Premissas
 
 
@@ -20,17 +21,46 @@ def client():
 
 
 @pytest.mark.parametrize(
-    "query", ["custo_obra_m2=100", "custo_obra_m2=99999", "margem_alvo=0.9", "eficiencia=0.1"]
+    "corpo",
+    [{"custo_obra_m2": 100}, {"custo_obra_m2": 99999}, {"margem_alvo": 0.9}, {"eficiencia": 0.1},
+     {"taxa": 1}],  # unknown field: refused, not silently ignored
 )
-def test_premissa_fora_da_faixa_e_422(client, query):
-    assert client.get(f"/api/lots/1?{query}").status_code == 422
+@pytest.mark.parametrize("rota", ["/api/lots/1/ficha", "/api/lots/1/pdf"])
+def test_premissa_invalida_no_corpo_e_422(client, rota, corpo):
+    assert client.post(rota, json=corpo).status_code == 422
 
 
 def test_premissas_parciais_mantem_os_padroes():
-    p = premissas_query(custo_obra_m2=3000.0, margem_alvo=None, eficiencia=None)
-    assert p == Premissas(custo_obra_m2=3000.0)
-    assert premissas_query(None, None, None).padrao
+    assert PremissasIn(custo_obra_m2=3000.0).premissas() == Premissas(custo_obra_m2=3000.0)
+    assert PremissasIn().premissas().padrao
     assert Premissas().custo_obra_m2 == CUSTO_OBRA_M2_PADRAO
+
+
+@pytest.fixture
+def premissas_vistas(monkeypatch):
+    """Records the premises each sheet/PDF request computed with (no DB, lot not found)."""
+    vistas: list[Premissas] = []
+
+    def fake_load(lot_id, conn, premissas=None):
+        vistas.append(premissas)  # returns None: the route answers 404
+
+    monkeypatch.setattr(lots, "_load_ficha", fake_load)
+    return vistas
+
+
+def test_premissas_vao_no_corpo_do_post(client, premissas_vistas):
+    corpo = {"custo_obra_m2": 3100, "margem_alvo": 0.25}
+    assert client.post("/api/lots/7/ficha", json=corpo).status_code == 404
+    assert client.post("/api/lots/7/pdf", json=corpo).status_code == 404
+    esperado = Premissas(custo_obra_m2=3100.0, margem_alvo=0.25)
+    assert premissas_vistas == [esperado, esperado]
+
+
+def test_get_ignora_premissas_na_url(client, premissas_vistas):
+    """The GET routes compute at the defaults: premises in a URL would land in the logs."""
+    client.get("/api/lots/7?custo_obra_m2=3100&margem_alvo=0.25")
+    client.get("/api/lots/7/pdf?eficiencia=0.7")
+    assert premissas_vistas == [Premissas(), Premissas()]
 
 
 def test_fluxo_usa_residual_sem_anuncio_e_pedido_com_anuncio():
