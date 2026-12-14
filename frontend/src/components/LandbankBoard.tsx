@@ -183,6 +183,7 @@ function LbCard({
       <textarea
         className="lb-notas"
         placeholder="notas…"
+        maxLength={4000}
         value={notas}
         disabled={busy}
         onChange={(e) => setNotas(e.target.value)}

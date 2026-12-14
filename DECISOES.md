@@ -609,3 +609,38 @@ can be cited ("DECISOES 3").
       traffic to latest, tag removed, 21/21 on the public URL. Env unchanged (7 vars).
       Rollback: `update-traffic --to-revisions incorpodata-00088-sow=100` (the old code reads the
       table with `s.*` and ignores the new columns); then the `.down.sql` if wanted.
+
+37. **Ultra-review of the 12/12 work (PR #1, base 5438362 → 919a1dd): 10 findings, 9 fixed, 1 kept**
+    (Gabriel ran `/code-review ultra 1` on 2026-12-13; findings verified one by one in the code).
+    - **Live hole, closed in prod at once:** account #1 (`dev@incorpodata.com.br`, made by the old
+      `src/api/dev_token.py`, whose password is in this public repo) became an active incorporadora
+      through the 20261212_contas defaults, so the published password opened the app. Checked in
+      Neon: the published password worked. Fixed in Neon: random password (never shown) and
+      `sessao_versao` +1. No sign of use: `ultimo_login_em` NULL for #1; the only login in 3 days
+      of Cloud Run logs is account #3. `dev_token.py` deleted (the app no longer uses bearer
+      tokens); DEPLOY.md no longer tells anyone to run it against production. Account #1 stays
+      active: `deploy/smoke_contas.py` mints its session cookie in memory.
+    - Session key fails closed: on Cloud Run (`K_SERVICE`) a missing, default or <32-char
+      JWT_SECRET raises at import (`security.segredo_jwt`), so such a revision never serves.
+    - `--reativar` no longer approves: an incorporadora goes back to `pendente` (only `--aprovar`
+      opens the app), a landowner to `ativo`; an account that is not blocked is left alone.
+    - DeepSeek masking kept eating area ranges ("1000-2000 m2" → "[telefone]"): a phone must start
+      with 2-9 and not be followed by an area or money unit.
+    - A malformed DeepSeek reply (message null, list body, non-string content) now falls back to
+      the rules instead of a 500.
+    - `lerReais` read "800 mil" as 800 million (`mi` matched first) and "2.500.000,00" as 250
+      million: longer units first, pt-BR decimal comma. Checked on 13 inputs (no frontend test
+      runner in the project).
+    - Plan gate: `/api/busca` and `/api/landbank/xlsx` answer 402 without `vgv_detalhado`, like the
+      lot sheet. Dormant (PLANS_ENFORCED off). Note: `get_optional_plan` still reads the old
+      bearer token, so turning plans on needs it to read the session account first.
+    - Landbank Excel: Decimal cells now get their R$/m²/% formats; a note over 4,000 characters is
+      cut instead of failing the export; the cap goes 500 → 2,000 lots; the notes box has
+      maxLength 4000.
+    - Kept: `/api/contas/registro` answers 409 for an e-mail that already has an account. It does
+      reveal that the e-mail exists, but the route allows 5 tries per IP per hour, the accounts
+      are companies (CNPJ checked by hand), and a silent 201 would leave a returning customer
+      stuck with no hint to use "Entrar". Revisit if sign-ups open to the public at scale.
+    - Tests: 452 passed with the local copy (INCORPODATA_DB_TESTS=1). Without the database,
+      6 tests in tests/test_feedback.py fail on connection (they are not marked DB; pre-existing).
+    - Not deployed yet: the code changes wait for Gabriel's go; the prod data fix (#1) is done.

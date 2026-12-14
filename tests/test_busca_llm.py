@@ -119,3 +119,40 @@ def test_criterios_do_modelo_sao_saneados_e_ganham_resumo_se_vier_vazio():
     c, _ = llm.interpretar("x", BAIRROS, post=post)
     assert c.bairros == ["Manaíra"] and (c.area_min, c.area_max) == (1000, 3000)
     assert c.entendi.startswith("Terrenos vagos em Manaíra")
+
+
+@pytest.mark.parametrize("texto", [
+    "terreno de 1000-2000 m2 no Bessa",
+    "entre 2000-3000 m² perto da praia",
+    "de 2500 3500 metros quadrados",
+    "orçamento 3000-4000 mil",
+])
+def test_mascarar_nao_come_faixa_de_area_ou_dinheiro(texto):
+    assert llm.mascarar(texto) == texto
+
+
+@pytest.mark.parametrize("fone", ["3222-1234", "(83) 99876-5432", "83 3222.1234", "98765 4321"])
+def test_mascarar_ainda_tira_telefone(fone):
+    assert "[telefone]" in llm.mascarar(f"me liga no {fone} sobre o terreno")
+
+
+class _RespBruta(_Resp):
+    def __init__(self, corpo):
+        super().__init__("")
+        self._corpo = corpo
+
+    def json(self):
+        return self._corpo
+
+
+@pytest.mark.parametrize("corpo", [
+    {"choices": [{"message": None}]},
+    {"choices": [None]},
+    {"choices": "x"},
+    {"choices": [{"message": {"content": 42}}]},
+    [1, 2],
+    "texto",
+])
+def test_resposta_com_formato_estranho_cai_nas_regras(corpo):
+    _, fonte = llm.interpretar("terreno no Bessa", BAIRROS, post=_Post(_RespBruta(corpo)))
+    assert fonte == "regras"

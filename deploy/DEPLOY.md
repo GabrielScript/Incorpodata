@@ -36,7 +36,7 @@ O script (idempotente):
 > Para uma demo barata, use `TIER=db-f1-micro`. Para desligar e parar de cobrar: `gcloud sql instances delete incorpodata-pg`.
 
 ## Pós-deploy
-- A UI de login ainda não existe; para o Landbank, gere um token de dev **no banco do Cloud SQL** (rode `dev_token` apontando `DATABASE_URL` pro Cloud SQL via proxy) e use `localStorage.setItem('incorpodata_token', '<TOKEN>')`.
+- Accounts: sign up in the app and approve with `python -m src.ingest.contas --aprovar ID --prod`. Never create an account with a password written in the repo (the old `dev_token` script did; removed on 2026-12-13, DECISOES 37).
 - Fechar `--allow-unauthenticated` ou pôr trás de IAP quando sair da fase de demo.
 - Trocar `JWT_SECRET` por um segredo do Secret Manager (`--set-secrets`).
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hmac
 import os
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 
 from jose import JWTError, jwt
@@ -10,7 +11,24 @@ from passlib.context import CryptContext
 
 _pwd = CryptContext(schemes=["bcrypt"], deprecated="auto", bcrypt__rounds=12)
 
-JWT_SECRET = os.getenv("JWT_SECRET", "dev-inseguro-troque-em-producao")
+JWT_SECRET_DEV = "dev-inseguro-troque-em-producao"  # local dev only; public in the repo
+JWT_SECRET_MIN = 32
+
+
+def segredo_jwt(env: Mapping[str, str] = os.environ) -> str:
+    """The key that signs sessions. On Cloud Run (`K_SERVICE` set) a missing, default or short
+    JWT_SECRET stops the app at import: the revision never serves, and the old one keeps the
+    traffic. Otherwise anyone could sign a session cookie with the public default (ultra-review
+    2026-12-13)."""
+    segredo = env.get("JWT_SECRET", "").strip()
+    if env.get("K_SERVICE") and (
+        not segredo or segredo == JWT_SECRET_DEV or len(segredo) < JWT_SECRET_MIN
+    ):
+        raise RuntimeError("JWT_SECRET ausente, padrão ou curto no Cloud Run: o app não sobe sem ele")
+    return segredo or JWT_SECRET_DEV
+
+
+JWT_SECRET = segredo_jwt()
 JWT_ALG = "HS256"
 ACCESS_MIN = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "120"))
 

@@ -16,8 +16,10 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from src.api.access import _Freio, _ip_cliente
+from src.api.auth import get_optional_plan
 from src.api.contas import ContaSessao, exige_incorporadora
 from src.api.db import get_conn
+from src.api.plans import limits_for
 from src.api.viability import Premissas
 from src.busca.criterios import Criterios, CriteriosManuais, mesclar, resumo
 from src.busca.llm import interpretar
@@ -87,8 +89,13 @@ def buscar(
     body: BuscaIn,
     request: Request,
     conta: ContaSessao | None = Depends(exige_incorporadora),
+    plano: str = Depends(get_optional_plan),
     conn: Connection = Depends(get_conn),
 ) -> ResultadoBusca:
+    # Every result carries VGV and residual: same gate as the lot sheet, dormant until
+    # PLANS_ENFORCED is on (ultra-review 2026-12-13).
+    if not limits_for(plano).vgv_detalhado:
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, "busca com VGV e valor residual nos planos pagos")
     prompt = (body.prompt or "").strip()
     sem_filtros = body.filtros is None or body.filtros.vazio()
     if not prompt and sem_filtros:

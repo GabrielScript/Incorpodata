@@ -53,7 +53,7 @@ def test_ficha_xlsx_premissa_invalida_422(client):
 
 @pytest.mark.parametrize(
     "corpo",
-    [{"itens": []}, {"itens": [{"lote_id": 1}] * 501}, {"itens": [{"lote_id": 1, "notas": "x" * 4001}]}, {}],
+    [{"itens": []}, {"itens": [{"lote_id": 1}] * 2001}, {}],
 )
 def test_landbank_xlsx_corpo_invalido_422(client, corpo):
     assert client.post("/api/landbank/xlsx", json=corpo).status_code == 422
@@ -85,3 +85,16 @@ def test_landbank_xlsx_puxa_os_numeros_da_tabela_de_notas(monkeypatch):
     primeira = dict(zip(cab, linhas[1]))
     assert primeira["Lote"] == -1 and primeira["Área"] == 1500.0 and primeira["Estágio"] == "Análise"
     assert dict(zip(cab, linhas[2]))["Área"] is None
+
+
+def test_landbank_xlsx_nota_longa_e_cortada_nao_recusada():
+    from src.api.planilha import NOTAS_MAX, ItemLandbank
+
+    assert len(ItemLandbank(lote_id=1, notas="x" * (NOTAS_MAX + 500)).notas) == NOTAS_MAX
+
+
+def test_busca_e_landbank_xlsx_respeitam_o_gate_de_plano(client, monkeypatch):
+    # PLANS_ENFORCED on and no paid plan: VGV/residual routes answer 402, like the lot sheet's PDF.
+    monkeypatch.setenv("PLANS_ENFORCED", "1")
+    assert client.post("/api/landbank/xlsx", json={"itens": [{"lote_id": 1}]}).status_code == 402
+    assert client.post("/api/busca", json={"prompt": "terreno no Bessa"}).status_code == 402

@@ -34,7 +34,13 @@ TENTATIVAS = 2  # JSON mode may return blank content; one retry, then rules
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _CNPJ = re.compile(r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b")
 _CPF = re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b")
-_TELEFONE = re.compile(r"(?:\(?\b\d{2}\)?[\s.-]?)?\b9?\d{4}[\s.-]\d{4}\b")
+# Brazilian phone numbers start with 2-9 (a 9 in front for mobiles). Two 4-digit numbers followed
+# by an area or money unit ("1000-2000 m2", "3000-4000 mil") are a range, not a phone.
+_TELEFONE = re.compile(
+    r"(?:\(?\b\d{2}\)?[\s.-]?)?\b9?[2-9]\d{3}[\s.-]\d{4}\b"
+    r"(?!\s*(?:m2|m²|m\b|metros|mil\b|mi\b|milh))",
+    re.IGNORECASE,
+)
 
 Post = Callable[..., requests.Response]
 
@@ -90,6 +96,18 @@ def system_prompt(bairros: Sequence[str]) -> str:
     return _system_prompt(tuple(sorted(bairros)))
 
 
+def _conteudo(resp: requests.Response) -> str | None:
+    """The reply text, or None when the body is not the expected shape (any shape: the reply comes
+    from a third party, so a malformed one must reach the rule fallback, not a 500)."""
+    try:
+        conteudo = resp.json()["choices"][0]["message"]["content"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return None
+    if conteudo is None:
+        return ""
+    return conteudo if isinstance(conteudo, str) else None
+
+
 def _pedir(texto: str, bairros: Sequence[str], chave: str, post: Post) -> Criterios | None:
     corpo = {
         "model": os.getenv("DEEPSEEK_MODEL", "").strip() or MODELO_PADRAO,
@@ -106,7 +124,9 @@ def _pedir(texto: str, bairros: Sequence[str], chave: str, post: Post) -> Criter
         if not resp.ok:
             log.warning("deepseek respondeu HTTP %s", resp.status_code)
             return None
-        conteudo = (resp.json().get("choices") or [{}])[0].get("message", {}).get("content") or ""
+        conteudo = _conteudo(resp)
+        if conteudo is None:
+            return None
         if not conteudo.strip():
             continue
         dados = json.loads(conteudo)

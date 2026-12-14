@@ -229,3 +229,23 @@ def test_cli_nova_senha_recusa_senha_fraca_ou_diferente(cli, monkeypatch):
         with pytest.raises(SystemExit):
             cli_contas.main(["--nova-senha", str(conta_id)])
     assert cli.get("/api/contas/eu").status_code == 200  # nothing changed
+
+
+@DB
+def test_cli_reativar_nao_aprova_incorporadora(cli):
+    from sqlalchemy import text
+
+    from src.api.db import engine
+    from src.ingest import contas as cli_contas
+
+    email = _email()
+    cli.post("/api/contas/registro", json=_incorporadora(email))  # pendente, CNPJ never checked
+    conta_id = cli.get("/api/contas/eu").json()["id"]
+    assert cli_contas.main(["--bloquear", str(conta_id)]) == 0
+    assert cli_contas.main(["--reativar", str(conta_id)]) == 0
+    with engine().connect() as c:
+        situacao = c.execute(text("SELECT status FROM app.users WHERE id = :i"), {"i": conta_id}).scalar_one()
+    assert situacao == "pendente"
+    cli.post("/api/contas/entrar", json={"email": email, "senha": "terreno-bom-2026"})
+    contas.limpa_cache()
+    assert cli.get("/api/bairros").status_code == 401  # still no data until --aprovar

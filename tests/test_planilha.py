@@ -103,3 +103,16 @@ def test_landbank_uma_linha_por_lote_na_ordem_e_lote_sem_numeros():
     assert nota.data_type == "s"
     lote9 = dict(zip(cab, linhas[2]))
     assert lote9["Lote"] == 9 and lote9["VGV total"] is None
+
+
+def test_landbank_formata_numeros_que_vem_como_decimal():
+    from decimal import Decimal
+
+    numeros = {2: {"logradouro": "Rua A", "bairro": "BESSA", "area_m2": Decimal("900.5"),
+                   "vgv_total": Decimal("9000000.12"), "residual_total": Decimal("2000000"),
+                   "terreno_pct_vgv": Decimal("0.22"), "score_total": Decimal("71.5"),
+                   "dist_orla_m": Decimal("250")}}
+    ws = _abre(build_landbank_xlsx([ItemLandbank(lote_id=2)], numeros))["Landbank"]
+    cab = [c.value for c in ws[1]]
+    vgv = ws.cell(row=2, column=cab.index("VGV total") + 1)
+    assert isinstance(vgv.value, float) and vgv.number_format != "General"

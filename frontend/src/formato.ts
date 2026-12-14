@@ -21,14 +21,23 @@ export function metros(v: number | null | undefined): string {
 
 export const pct = (v: number | null | undefined) => (v == null ? '—' : `${nf0.format(v * 100)}%`)
 
-/** "2.500.000", "2,5 mi", "800 mil" → number; empty or invalid → undefined. */
+/** pt-BR number: "2.500.000,00" → 2500000; with a unit, "2.5" and "2,5" are both 2.5. */
+function numeroBR(s: string, comUnidade: boolean): number {
+  if (s.includes(',')) return Number(s.replace(/\./g, '').replace(',', '.'))
+  if (comUnidade && /^\d+\.\d{1,2}$/.test(s)) return Number(s)
+  return Number(s.replace(/\./g, ''))
+}
+
+/** "2.500.000", "2.500.000,00", "2,5 mi", "3 milhões", "800 mil" → number; empty or invalid →
+ *  undefined. Longer units come first in the pattern, so "mil" is never read as "mi". */
 export function lerReais(v: string): number | undefined {
-  const t = v.trim().toLowerCase()
+  const t = v.trim().toLowerCase().replace(/^r\$\s*/, '')
   if (!t) return undefined
-  const m = t.match(/([\d.,]+)\s*(mi|milh|mil|k)?/)
+  const m = t.match(/([\d.,]+)\s*(milh\S*|mil|mi|k)?(?![a-zà-ú])/)
   if (!m) return undefined
-  const mult = m[2]?.startsWith('mi') ? 1e6 : m[2] === 'mil' || m[2] === 'k' ? 1e3 : 1
-  const n = mult > 1 ? Number(m[1].replace(/\./g, '').replace(',', '.')) : Number(m[1].replace(/[.,]/g, ''))
+  const unidade = m[2]
+  const mult = unidade == null ? 1 : unidade === 'mil' || unidade === 'k' ? 1e3 : 1e6
+  const n = numeroBR(m[1], unidade != null)
   return Number.isFinite(n) && n > 0 ? n * mult : undefined
 }
 

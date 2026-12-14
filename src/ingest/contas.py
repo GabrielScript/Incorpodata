@@ -3,7 +3,7 @@
     python -m src.ingest.contas --listar [--status pendente]
     python -m src.ingest.contas --aprovar ID       # pendente → ativo (check the CNPJ first)
     python -m src.ingest.contas --bloquear ID      # ends every session at once
-    python -m src.ingest.contas --reativar ID
+    python -m src.ingest.contas --reativar ID     # incorporadora back to 'pendente'; landowner 'ativo'
     python -m src.ingest.contas --sair-de-todos ID # ends every session, keeps the account
     python -m src.ingest.contas --nova-senha ID    # support: set a new password (typed twice,
                                                    # never echoed) and end every session
@@ -61,6 +61,26 @@ def _muda(conn: Connection, conta_id: int, sql: str, extra: dict | None = None) 
         raise SystemExit(f"conta #{conta_id} não encontrada")
 
 
+def reativar(conn: Connection, conta_id: int) -> str:
+    """Unblock an account. An incorporadora goes back to 'pendente' (the block does not remember
+    whether its CNPJ had been approved, so only --aprovar opens the app); a landowner goes back
+    to 'ativo'. Accounts that are not blocked are left as they are."""
+    row = conn.execute(
+        text(
+            "UPDATE app.users SET status = CASE WHEN tipo = 'incorporadora' THEN 'pendente' "
+            "ELSE 'ativo' END, ativo = true WHERE id = :i AND status = 'bloqueado' RETURNING status"
+        ),
+        {"i": conta_id},
+    ).first()
+    if row is None:
+        if conn.execute(text("SELECT 1 FROM app.users WHERE id = :i"), {"i": conta_id}).first() is None:
+            raise SystemExit(f"conta #{conta_id} não encontrada")
+        return "não estava bloqueada; nada mudou"
+    if row[0] == "pendente":
+        return "desbloqueada como pendente; para abrir o app, confira o CNPJ e rode --aprovar"
+    return "reativada"
+
+
 def nova_senha(conn: Connection, conta_id: int) -> None:
     """Support resets a password: same rules and hash as sign-up; every open session ends."""
     from src.api import security
@@ -109,8 +129,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(f"conta #{args.bloquear} bloqueada (sessões encerradas)")
         elif args.reativar is not None:
-            _muda(conn, args.reativar, "UPDATE app.users SET status = 'ativo', ativo = true WHERE id = :i")
-            print(f"conta #{args.reativar} reativada")
+            print(f"conta #{args.reativar}: {reativar(conn, args.reativar)}")
         elif args.nova_senha is not None:
             nova_senha(conn, args.nova_senha)
             print(f"conta #{args.nova_senha}: senha trocada (sessões encerradas)")

@@ -6,13 +6,14 @@ text cell: addresses and landbank notes come from outside and must never run in 
 """
 from __future__ import annotations
 
+from decimal import Decimal
 from io import BytesIO
 from typing import Any
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.worksheet import Worksheet
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from src.api.schemas import LotFicha
 
@@ -47,14 +48,25 @@ _RODAPE = (
 Linha = tuple[str, Any, str | None]  # label, value, number format
 
 
+NOTAS_MAX = 4000
+
+
 class ItemLandbank(BaseModel):
     """One saved lot as the browser keeps it (frontend/src/api/client.ts)."""
     lote_id: int
     estagio: str = Field("triagem", max_length=40)
-    notas: str | None = Field(None, max_length=4000)
+    notas: str | None = None
+
+    @field_validator("notas")
+    @classmethod
+    def _corta_notas(cls, v: str | None) -> str | None:
+        # Cut, not reject: one long note must not block the whole landbank export.
+        return v[:NOTAS_MAX] if v is not None else None
 
 
 def _escreve(ws: Worksheet, linha: int, coluna: int, valor: Any, formato: str | None = None) -> None:
+    if isinstance(valor, Decimal):  # numeric columns come back as Decimal from psycopg2
+        valor = float(valor)
     celula = ws.cell(row=linha, column=coluna, value=valor)
     if isinstance(valor, str) and valor[:1] in ("=", "+", "-", "@"):
         celula.data_type = "s"  # never a formula
