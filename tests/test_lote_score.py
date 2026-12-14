@@ -47,6 +47,25 @@ def test_linha_score_copia_os_numeros_da_ficha():
     assert (r["lng"], r["lat"]) == (-34.8, -7.1)
 
 
+def test_linha_score_copia_indicadores_do_custo_e_do_fluxo():
+    from src.api.schemas import Fluxo
+
+    residual = _ficha().residual.model_copy(update={"custo_obra_total": 29.8e6, "custo_obra_pct_vgv": 0.44})
+    fluxo = Fluxo(
+        custo_terreno=10.8e6, fonte_terreno="residual", receita=68e6, custos=50e6, impostos=4e6,
+        lucro=13.6e6, tir_anual=0.31, tma_anual=0.15, vpl=4.2e6, exposicao_maxima=20e6,
+        mes_exposicao_maxima=18, payback_mes=41, roi_exposicao=0.68, mes_entrega=36, mes_repasse=39,
+        vso_lancamento=0.3, meses_vender_premissa=24, vso_mercado=0.0467, vso_mercado_ref="r",
+        meses=[], premissas="p",
+    )
+    r = linha_score(_ficha(residual=residual, fluxo=fluxo), dist_mar_m=None)
+    assert (r["custo_obra_total"], r["custo_obra_pct_vgv"]) == (29.8e6, 0.44)
+    assert (r["roi_exposicao"], r["tir_anual"], r["vpl"], r["payback_mes"]) == (0.68, 0.31, 4.2e6, 41)
+    assert r["fonte_terreno"] == "residual" and r["lucro"] == 13.6e6 and r["exposicao_maxima"] == 20e6
+    sem_fluxo = linha_score(_ficha(), dist_mar_m=None)
+    assert sem_fluxo["roi_exposicao"] is None and sem_fluxo["payback_mes"] is None
+
+
 def test_linha_score_sem_nota_nao_entra():
     assert linha_score(_ficha(score=None), dist_mar_m=None) is None
     assert linha_score(_ficha(vgv=None), dist_mar_m=None) is None

@@ -29,7 +29,7 @@ export function Onboarding() {
         <p className="onb-marca">
           <Marca tamanho={30} />
         </p>
-        <h1 id="onb-titulo">Diga que terreno você procura. O IncorpoData mostra o melhor primeiro.</h1>
+        <h1 id="onb-titulo">Diga que terreno você procura. O IncorpoData recomenda o melhor lote.</h1>
         <p className="onb-lead">
           Mais de 19 mil terrenos vagos de João Pessoa com zoneamento, altura da orla e a conta de
           viabilidade já feitos. Você descreve o lote em uma frase; o ranking segue os seus critérios.

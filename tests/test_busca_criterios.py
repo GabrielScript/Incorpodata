@@ -76,3 +76,40 @@ def test_regras_proprietario_direto_e_texto_sem_criterio():
     assert criterios_por_regras("só proprietário direto", BAIRROS).so_direto
     vazio = criterios_por_regras("quero um terreno bom", BAIRROS)
     assert vazio.bairros == [] and vazio.area_min is None and vazio.pesos == Pesos()
+
+
+def test_filtros_manuais_de_indicadores_passam_para_os_criterios():
+    manual = CriteriosManuais(
+        vgv_min=10e6, vgv_max=50e6, pavimentos_min=8, custo_obra_max=20e6, custo_vgv_max=0.5,
+        terreno_pct_vgv_max=0.2, roi_min=0.3, tir_anual_min=0.25, vpl_min=0, payback_max_meses=48,
+    )
+    m = mesclar(Criterios(), manual).saneado(BAIRROS)
+    assert (m.vgv_min, m.vgv_max, m.pavimentos_min) == (10e6, 50e6, 8)
+    assert (m.custo_obra_max, m.custo_vgv_max, m.terreno_pct_vgv_max) == (20e6, 0.5, 0.2)
+    assert (m.roi_min, m.tir_anual_min, m.vpl_min, m.payback_max_meses) == (0.3, 0.25, 0, 48)
+
+
+def test_indicadores_fora_da_faixa_sao_recusados_no_manual_e_cortados_no_saneado():
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        CriteriosManuais(roi_min=-0.1)
+    with pytest.raises(ValidationError):
+        CriteriosManuais(payback_max_meses=0)
+    c = Criterios(roi_min=-1, tir_anual_min=1e9, vpl_min=-5e6, payback_max_meses=10_000).saneado(BAIRROS)
+    assert c.roi_min is None and c.tir_anual_min == 100 and c.vpl_min == 0 and c.payback_max_meses == 240
+
+
+def test_resumo_cita_os_indicadores():
+    from src.busca.criterios import resumo
+
+    texto = resumo(Criterios(roi_min=0.3, tir_anual_min=0.25, vpl_min=0, payback_max_meses=48, custo_vgv_max=0.5))
+    assert "ROI de pelo menos 30%" in texto and "TIR de pelo menos 25% ao ano" in texto
+    assert "VPL positivo" in texto and "payback em até 48 meses" in texto and "custo/VGV até 50%" in texto
+
+
+def test_vpl_minimo_zero_conta_como_filtro_preenchido():
+    # "Só VPL positivo" sends vpl_min=0; 0 == False must not make the filters look empty.
+    assert not CriteriosManuais(vpl_min=0).vazio()
+    assert CriteriosManuais().vazio() and CriteriosManuais(so_direto=False, bairros=[]).vazio()

@@ -268,6 +268,17 @@ export interface FiltrosBusca {
   perto_da_praia?: boolean
   orcamento_terreno?: number
   so_direto?: boolean
+  pavimentos_min?: number
+  vgv_min?: number
+  vgv_max?: number
+  /** Development indicators at the default premises. Ratios are fractions (0.25 = 25%). */
+  custo_obra_max?: number
+  custo_vgv_max?: number
+  terreno_pct_vgv_max?: number
+  roi_min?: number
+  tir_anual_min?: number
+  vpl_min?: number
+  payback_max_meses?: number
 }
 
 export interface LoteRanqueado {
@@ -283,6 +294,13 @@ export interface LoteRanqueado {
   terreno_pct_vgv?: number | null
   dist_orla_m?: number | null
   pavimentos_max?: number | null
+  /** Indicators at the default premises; null when the lot closes no cash flow. */
+  custo_obra_total?: number | null
+  custo_obra_pct_vgv?: number | null
+  roi_exposicao?: number | null
+  tir_anual?: number | null
+  vpl?: number | null
+  payback_mes?: number | null
   /** 0–100: weighted mean of the axes for this search. */
   nota: number
   eixos: Pesos

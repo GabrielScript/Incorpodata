@@ -213,6 +213,27 @@ function CartaoLote({
           </div>
         </dl>
 
+        {l.tir_anual != null && (
+          <dl className="cartao-nums cartao-retorno" aria-label="Retorno nas premissas padrão">
+            <div>
+              <dt>TIR ao ano</dt>
+              <dd>{pct(l.tir_anual)}</dd>
+            </div>
+            <div>
+              <dt>ROI sobre a exposição</dt>
+              <dd>{pct(l.roi_exposicao)}</dd>
+            </div>
+            <div>
+              <dt>VPL à TMA</dt>
+              <dd>{reaisCurto(l.vpl)}</dd>
+            </div>
+            <div>
+              <dt>Payback</dt>
+              <dd>{l.payback_mes != null ? `mês ${l.payback_mes}` : '—'}</dd>
+            </div>
+          </dl>
+        )}
+
         {l.motivos.length > 0 && (
           <section className="cartao-lista motivos" aria-label="Por que este terreno">
             <h3>Por que este</h3>

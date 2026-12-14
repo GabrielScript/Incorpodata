@@ -2094,6 +2094,19 @@ html {
   font-size: 14px;
   font-weight: 400;
 }
+.filtros-indicadores {
+  margin: 4px 0 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.filtros-subtitulo {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.filtros-vso {
+  margin: 0;
+}
 
 /* ───────── result deck: one lot at a time ───────── */
 .busca-res {
@@ -2315,6 +2328,12 @@ html {
 }
 .cartao-nums .destaque dd {
   color: var(--accent-ink);
+}
+.cartao-retorno {
+  margin-top: 8px;
+}
+.cartao-retorno dd {
+  font-size: 17px;
 }
 .cartao-lista h3 {
   margin: 4px 0 8px;
@@ -2973,6 +2992,73 @@ html {
   margin: 0;
   color: var(--muted);
   line-height: 1.55;
+}
+.glossario-busca input {
+  width: 100%;
+  font: inherit;
+  font-size: 15px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+.glossario-contagem {
+  margin: 10px 0 4px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.glossario-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.glossario-lista li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+  scroll-margin-top: 80px;
+}
+.glossario-n {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.glossario-lista h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 19px;
+}
+.glossario-nome {
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.glossario-lista p {
+  margin: 0 0 8px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.glossario-app {
+  color: var(--muted);
+}
+.glossario-tema {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 500;
+}
+.glossario-vazio {
+  color: var(--muted);
 }
 .feedback-form {
   display: flex;

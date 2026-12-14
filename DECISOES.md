@@ -566,3 +566,38 @@ can be cited ("DECISOES 3").
       "ajustamento", "TAC", "orla", "tangente" or "9.718" (2 OCR false positives). The TAC's §1
       deadline for the extract is 5 business days = 2026-12-16; check editions from 12/12 on.
       No app change: the tangent-line rule is already live (rev 00060-qiv and later).
+
+36. **Search: "recomenda o melhor lote", development-indicator filters, Glossário tab**
+    (Gabriel, 2026-12-13: rename "mostrar o melhor primeiro", add filters for VGV, cost, ROI,
+    payback, VSO, VPL…, and a glossary of the technical terms, most important first).
+    - Copy: the search lead and the onboarding title now say "recomenda o melhor lote".
+    - Filters: the Filtros panel gains an "Indicadores de incorporação" group: VGV range, total
+      construction cost (max), cost ÷ VGV (max %), land ÷ VGV (max %), ROI (min %), IRR (min % a
+      year), payback (max months), floors (min) and "only positive NPV" (NPV ≥ 0 at the 15% TMA).
+      Manual only: the DeepSeek system prompt is unchanged (same cached prefix); `CriteriosManuais`
+      validates the ranges, `Criterios.saneado` clamps what any caller sends.
+    - Data: the numbers are the lot sheet's at the default premises. `geo.lote_score` gets nullable
+      columns (`sql/migrations/20261213_lote_score_indicadores.up.sql`: custo_obra_total,
+      custo_obra_pct_vgv, fonte_terreno, lucro, roi_exposicao, tir_anual, vpl, payback_mes,
+      exposicao_maxima) filled by `src.ingest.lote_score` from the ficha's residual and cash flow.
+      A lot that closes no cash flow has NULL return figures, so any return filter drops it.
+    - VSO is not a filter: the app has one market VSO for the whole city (Índice Creci 360°), the
+      same for every lot. The panel says so; VSO stays in the cash flow and in the glossary.
+    - Caveat, measured on the local copy after the rebuild (19,539 lots, 8,694 with a cash flow,
+      0 with a matched asking price): the land enters the flow at the residual, so ROI is about 40%
+      and payback month 39 for every lot; IRR runs 11%–19% (p10–p90), 4,440 lots have NPV ≥ 0, and
+      cost ÷ VGV runs 27%–115%. IRR tracks cost ÷ VGV (corr 0.98): where building is a large share
+      of VGV, the residual land is cheap and paid at month 0, so capital turns faster. ROI and
+      payback stay as filters (asked for) and the panel says they barely vary; they start to
+      separate lots once listings with asking prices are matched again.
+    - Bug found while checking: "Só VPL positivo" alone sends vpl_min=0, and
+      `CriteriosManuais.vazio()` used `v in (None, [], False)`, where 0 == False, so the API
+      answered "use os filtros". Now identity checks; test
+      `test_vpl_minimo_zero_conta_como_filtro_preenchido`.
+    - Result card: a second row with IRR a year, ROI, NPV and payback when the lot has a flow.
+    - Glossário tab (`frontend/src/glossario.ts`, `GlossarioView.tsx`): 45 terms ordered by
+      importance for a land decision (VGV, residual, margin, construction cost, IRR, NPV, TMA, ROI,
+      exposure, payback, VSO, cash flow, then ratios, zoning, costs, sales and legal terms), with
+      "No IncorpoData" notes that quote the backend defaults, and accent-insensitive search.
+    - Deploy order: migration on Neon → rebuild `geo.lote_score` (local copy + `--destino-prod`)
+      → deploy. Not deployed yet (waits for Gabriel's go).

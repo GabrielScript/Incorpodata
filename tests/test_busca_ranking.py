@@ -76,6 +76,8 @@ def _insere(conn, lote_id: int, **over) -> None:
         "score_total": 60.0, "rentabilidade": 5.0, "aproveitamento": 5.0, "localizacao": 5.0,
         "confianca": 5.0, "dist_orla_m": 2000.0, "pavimentos_max": None,
         "em_centro_historico": False, "em_barreira": False, "lng": -34.8, "lat": -7.1,
+        "custo_obra_total": 12e6, "custo_obra_pct_vgv": 0.4, "roi_exposicao": 0.5, "tir_anual": 0.3,
+        "vpl": 1e6, "payback_mes": 40,
     } | over
     cols = ", ".join(row)
     conn.execute(text(f"INSERT INTO geo.lote_score ({cols}) VALUES ({', '.join(':' + k for k in row)})"), row)
@@ -119,3 +121,25 @@ def test_sem_resultado_devolve_total_zero(conn):
 
     total, r = ranquear(conn, Criterios(bairros=["Teste Busca"], area_min=999_999), 10)
     assert total == 0 and r == []
+
+
+@DB
+def test_filtros_de_indicadores_de_incorporacao(conn):
+    from src.busca.ranking import ranquear
+
+    _insere(conn, -1, custo_obra_total=8e6, custo_obra_pct_vgv=0.35, roi_exposicao=0.8, tir_anual=0.45, vpl=3e6, payback_mes=30)
+    _insere(conn, -2, custo_obra_total=15e6, custo_obra_pct_vgv=0.5, roi_exposicao=0.3, tir_anual=0.18, vpl=-2e5, payback_mes=44)
+    # A lot that closes no cash flow: no indicators, so any indicator filter drops it.
+    _insere(conn, -3, roi_exposicao=None, tir_anual=None, vpl=None, payback_mes=None)
+
+    def ids(**kw):
+        return sorted(x.lote_id for x in ranquear(conn, Criterios(bairros=["Teste Busca"], **kw), 10)[1])
+
+    assert ids(roi_min=0.5) == [-1]
+    assert ids(tir_anual_min=0.2) == [-1]
+    assert ids(vpl_min=0) == [-1]
+    assert ids(payback_max_meses=36) == [-1]
+    assert ids(custo_obra_max=13e6) == [-3, -1]
+    assert ids(custo_vgv_max=0.45) == [-3, -1]
+    r = ranquear(conn, Criterios(bairros=["Teste Busca"], roi_min=0.5), 10)[1][0]
+    assert (r.roi_exposicao, r.tir_anual, r.vpl, r.payback_mes) == (0.8, 0.45, 3e6, 30)

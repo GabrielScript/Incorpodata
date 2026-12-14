@@ -20,9 +20,49 @@ interface FiltrosForm {
   orcamento: string
   praia: boolean
   direto: boolean
+  // Development indicators (percent fields are typed as percent: "25" = 25%).
+  vgvMin: string
+  vgvMax: string
+  custoMax: string
+  custoVgvMax: string
+  terrenoVgvMax: string
+  roiMin: string
+  tirMin: string
+  paybackMax: string
+  pavimentosMin: string
+  vplPositivo: boolean
 }
 
-const FILTROS_VAZIOS: FiltrosForm = { bairros: [], areaMin: '', areaMax: '', orcamento: '', praia: false, direto: false }
+const FILTROS_VAZIOS: FiltrosForm = {
+  bairros: [],
+  areaMin: '',
+  areaMax: '',
+  orcamento: '',
+  praia: false,
+  direto: false,
+  vgvMin: '',
+  vgvMax: '',
+  custoMax: '',
+  custoVgvMax: '',
+  terrenoVgvMax: '',
+  roiMin: '',
+  tirMin: '',
+  paybackMax: '',
+  pavimentosMin: '',
+  vplPositivo: false,
+}
+
+/** "25" or "25%" → 0.25; empty, zero or invalid → undefined. */
+function lerPct(v: string): number | undefined {
+  const n = lerNumero(v.replace('%', ''))
+  return n != null && n > 0 ? n / 100 : undefined
+}
+
+/** Whole positive number ("48 meses" → 48); empty or invalid → undefined. */
+function lerInteiro(v: string): number | undefined {
+  const n = lerNumero(v.replace(/[^\d.,]/g, ''))
+  return n != null && n >= 1 ? Math.round(n) : undefined
+}
 
 function paraApi(f: FiltrosForm): FiltrosBusca {
   const out: FiltrosBusca = {}
@@ -35,6 +75,21 @@ function paraApi(f: FiltrosForm): FiltrosBusca {
   if (orc != null) out.orcamento_terreno = orc
   if (f.praia) out.perto_da_praia = true
   if (f.direto) out.so_direto = true
+  const indicadores: Partial<FiltrosBusca> = {
+    vgv_min: lerReais(f.vgvMin),
+    vgv_max: lerReais(f.vgvMax),
+    custo_obra_max: lerReais(f.custoMax),
+    custo_vgv_max: lerPct(f.custoVgvMax),
+    terreno_pct_vgv_max: lerPct(f.terrenoVgvMax),
+    roi_min: lerPct(f.roiMin),
+    tir_anual_min: lerPct(f.tirMin),
+    payback_max_meses: lerInteiro(f.paybackMax),
+    pavimentos_min: lerInteiro(f.pavimentosMin),
+    vpl_min: f.vplPositivo ? 0 : undefined,
+  }
+  for (const [k, v] of Object.entries(indicadores)) {
+    if (v != null) (out as Record<string, unknown>)[k] = v
+  }
   return out
 }
 
@@ -107,7 +162,7 @@ export function BuscaView({ salvos, onAbrirFicha }: Props) {
           <h1 className="busca-titulo">Qual terreno você procura?</h1>
           <p className="busca-lead">
             Descreva em uma frase. O IncorpoData ranqueia os terrenos vagos de João Pessoa pelos seus
-            critérios e mostra o melhor primeiro.
+            critérios e recomenda o melhor lote.
           </p>
           {caixa}
           {painelFiltros}
@@ -340,9 +395,92 @@ function PainelFiltros({
           </label>
         </div>
       </div>
+      <Indicadores valor={valor} set={set} />
       <button type="button" className="auth-link" onClick={onLimpar}>
         Limpar filtros
       </button>
     </fieldset>
+  )
+}
+
+type CampoTexto = Exclude<keyof FiltrosForm, 'bairros' | 'praia' | 'direto' | 'vplPositivo'>
+
+/** One number field of the indicator group: label, unit hint and an input. */
+function CampoIndicador({
+  rotulo,
+  campo,
+  exemplo,
+  valor,
+  set,
+  numerico = true,
+}: {
+  rotulo: string
+  campo: CampoTexto
+  exemplo: string
+  valor: FiltrosForm
+  set: (p: Partial<FiltrosForm>) => void
+  numerico?: boolean
+}) {
+  const id = useId()
+  return (
+    <div className="filtros-campo">
+      <label htmlFor={id}>{rotulo}</label>
+      <input
+        id={id}
+        inputMode={numerico ? 'decimal' : undefined}
+        placeholder={exemplo}
+        value={valor[campo]}
+        onChange={(e) => set({ [campo]: e.target.value } as Partial<FiltrosForm>)}
+        maxLength={20}
+      />
+    </div>
+  )
+}
+
+/**
+ * Development indicators of each lot at the default premises (the same numbers as the lot
+ * sheet): sales value, cost, return and time. A lot that closes no cash flow has no return
+ * figures, so any return filter leaves it out.
+ */
+function Indicadores({ valor, set }: { valor: FiltrosForm; set: (p: Partial<FiltrosForm>) => void }) {
+  const id = useId()
+  return (
+    <section className="filtros-indicadores" aria-labelledby={`${id}-t`}>
+      <h3 id={`${id}-t`} className="filtros-subtitulo">
+        Indicadores de incorporação
+      </h3>
+      <p className="filtros-nota">
+        Calculados nas premissas padrão, os mesmos números da ficha do lote. Cada termo está explicado
+        na aba Glossário.
+      </p>
+      <div className="filtros-grade">
+        <div className="filtros-campo">
+          <span id={`${id}-vgv`}>VGV do projeto</span>
+          <div className="filtros-faixa" role="group" aria-labelledby={`${id}-vgv`}>
+            <input aria-label="VGV mínimo" placeholder="de, ex.: 20 mi" value={valor.vgvMin} onChange={(e) => set({ vgvMin: e.target.value })} maxLength={20} />
+            <input aria-label="VGV máximo" placeholder="até, ex.: 80 mi" value={valor.vgvMax} onChange={(e) => set({ vgvMax: e.target.value })} maxLength={20} />
+          </div>
+        </div>
+        <CampoIndicador rotulo="Custo de obra total, até" campo="custoMax" exemplo="ex.: 30 mi" valor={valor} set={set} numerico={false} />
+        <CampoIndicador rotulo="Custo de obra ÷ VGV, até (%)" campo="custoVgvMax" exemplo="ex.: 50" valor={valor} set={set} />
+        <CampoIndicador rotulo="Terreno ÷ VGV, até (%)" campo="terrenoVgvMax" exemplo="ex.: 20" valor={valor} set={set} />
+        <CampoIndicador rotulo="ROI mínimo (%)" campo="roiMin" exemplo="ex.: 40" valor={valor} set={set} />
+        <CampoIndicador rotulo="TIR mínima (% ao ano)" campo="tirMin" exemplo="ex.: 15" valor={valor} set={set} />
+        <CampoIndicador rotulo="Payback em até (meses)" campo="paybackMax" exemplo="ex.: 40" valor={valor} set={set} />
+        <CampoIndicador rotulo="Pavimentos, no mínimo" campo="pavimentosMin" exemplo="ex.: 10" valor={valor} set={set} />
+        <div className="filtros-campo filtros-checks">
+          <label>
+            <input type="checkbox" checked={valor.vplPositivo} onChange={(e) => set({ vplPositivo: e.target.checked })} />
+            Só VPL positivo (supera a TMA de 15% ao ano)
+          </label>
+        </div>
+      </div>
+      <p className="filtros-nota filtros-vso">
+        Sem preço pedido, o terreno entra no fluxo pelo valor residual, e a margem fica na margem-alvo.
+        Por isso ROI e payback variam pouco de um lote para outro; TIR, VPL e custo ÷ VGV separam
+        mais. O VSO é medido para João Pessoa inteira (Índice Creci 360°), igual para todos os lotes:
+        aparece na ficha, no fluxo de caixa, e não como filtro.
+      </p>
+    </section>
   )
 }

@@ -37,6 +37,13 @@ WITH base AS (
       AND (:pav_min IS NULL OR s.pavimentos_max IS NULL OR s.pavimentos_max >= :pav_min)
       AND (:orc IS NULL OR s.residual_total BETWEEN :orc * {ORCAMENTO_FAIXA[0]} AND :orc * {ORCAMENTO_FAIXA[1]})
       AND (NOT :so_direto OR {_DIRETO})
+      AND (:custo_max IS NULL OR s.custo_obra_total <= :custo_max)
+      AND (:custo_vgv_max IS NULL OR s.custo_obra_pct_vgv <= :custo_vgv_max)
+      AND (:terreno_vgv_max IS NULL OR s.terreno_pct_vgv <= :terreno_vgv_max)
+      AND (:roi_min IS NULL OR s.roi_exposicao >= :roi_min)
+      AND (:tir_min IS NULL OR s.tir_anual >= :tir_min)
+      AND (:vpl_min IS NULL OR s.vpl >= :vpl_min)
+      AND (:payback_max IS NULL OR s.payback_mes <= :payback_max)
 )
 SELECT base.*,
        10 * (:w_r * rentabilidade + :w_a * aproveitamento + :w_l * localizacao
@@ -69,6 +76,13 @@ class LoteRanqueado(BaseModel):
     terreno_pct_vgv: float | None = None
     dist_orla_m: float | None = None
     pavimentos_max: int | None = None
+    # Indicators at the default premises (None when the lot does not close a cash flow).
+    custo_obra_total: float | None = None
+    custo_obra_pct_vgv: float | None = None
+    roi_exposicao: float | None = None
+    tir_anual: float | None = None
+    vpl: float | None = None
+    payback_mes: int | None = None
     nota: float
     eixos: Eixos
     direto: bool = False
@@ -140,6 +154,13 @@ def ranquear(
         "pav_min": c.pavimentos_min,
         "orc": c.orcamento_terreno,
         "so_direto": c.so_direto,
+        "custo_max": c.custo_obra_max,
+        "custo_vgv_max": c.custo_vgv_max,
+        "terreno_vgv_max": c.terreno_pct_vgv_max,
+        "roi_min": c.roi_min,
+        "tir_min": c.tir_anual_min,
+        "vpl_min": c.vpl_min,
+        "payback_max": c.payback_max_meses,
         "w_r": p.rentabilidade,
         "w_a": p.aproveitamento,
         "w_l": p.localizacao,
@@ -167,6 +188,12 @@ def ranquear(
                 terreno_pct_vgv=r["terreno_pct_vgv"],
                 dist_orla_m=r["dist_orla_m"],
                 pavimentos_max=r["pavimentos_max"],
+                custo_obra_total=r.get("custo_obra_total"),
+                custo_obra_pct_vgv=r.get("custo_obra_pct_vgv"),
+                roi_exposicao=r.get("roi_exposicao"),
+                tir_anual=r.get("tir_anual"),
+                vpl=r.get("vpl"),
+                payback_mes=int(r["payback_mes"]) if r.get("payback_mes") is not None else None,
                 nota=round(r["nota"], 1),
                 eixos=Eixos(
                     rentabilidade=r["rentabilidade"], aproveitamento=r["aproveitamento"],
@@ -185,4 +212,5 @@ _NUMERICAS = frozenset({
     "area_m2", "area_projecao_m2", "vgv_total", "residual_total", "residual_por_pavimento",
     "terreno_pct_vgv", "preco_m2_ref", "score_total", "rentabilidade", "aproveitamento",
     "localizacao", "confianca", "dist_orla_m", "eixo_mar", "nota",
+    "custo_obra_total", "custo_obra_pct_vgv", "roi_exposicao", "tir_anual", "vpl",
 })

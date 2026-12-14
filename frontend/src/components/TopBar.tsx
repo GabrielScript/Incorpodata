@@ -4,13 +4,14 @@ import type { Conta } from '../api/types'
 import { Icone } from './Icone'
 import { Marca } from './PlantaIso'
 
-export type View = 'buscar' | 'explorar' | 'oportunidades' | 'landbank' | 'feedback' | 'sobre'
+export type View = 'buscar' | 'explorar' | 'oportunidades' | 'landbank' | 'glossario' | 'feedback' | 'sobre'
 
 const ABAS: ReadonlyArray<readonly [View, string]> = [
   ['buscar', 'Buscar'],
   ['explorar', 'Explorar'],
   ['oportunidades', 'Oportunidades'],
   ['landbank', 'Landbank'],
+  ['glossario', 'Glossário'],
   ['feedback', 'Feedback'],
   ['sobre', 'Sobre'],
 ]

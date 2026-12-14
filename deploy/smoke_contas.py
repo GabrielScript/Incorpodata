@@ -100,6 +100,22 @@ r = s.post(f"{BASE}/api/busca", json={"prompt": "terreno no Bessa acima de 1000 
 j = r.json() if r.status_code == 200 else {}
 checa("busca DeepSeek", r.status_code == 200 and j.get("fonte") == "deepseek",
       f"{r.status_code}, fonte={j.get('fonte')}, total={j.get('total')}")
+# Development-indicator filters (DECISOES 36): geo.lote_score must have the new columns filled.
+r = s.post(f"{BASE}/api/busca", json={"filtros": {"tir_anual_min": 0.15, "vpl_min": 0}, "limite": 5}, timeout=120)
+j = r.json() if r.status_code == 200 else {}
+top = (j.get("resultados") or [{}])[0]
+checa("busca por TIR e VPL", r.status_code == 200 and j.get("total", 0) > 0 and top.get("tir_anual", 0) >= 0.15
+      and top.get("vpl", -1) >= 0, f"{r.status_code}, total={j.get('total')}, tir={top.get('tir_anual')}")
+r = s.post(f"{BASE}/api/busca", json={"filtros": {"vpl_min": 0}, "limite": 1}, timeout=120)
+checa("busca só VPL positivo", r.status_code == 200, str(r.status_code))
+r = s.post(f"{BASE}/api/busca", json={"filtros": {"roi_min": -1}}, timeout=60)
+checa("filtro inválido 422", r.status_code == 422, str(r.status_code))
+html = anon.get(f"{BASE}/", timeout=60).text
+js = next((p for p in html.split('"') if p.startswith("/assets/index-") and p.endswith(".js")), None)
+bundle = anon.get(f"{BASE}{js}", timeout=60).text if js else ""
+checa("bundle: recomenda o melhor lote, Glossário, indicadores",
+      "recomenda o melhor lote" in bundle and "Glossário" in bundle and "tir_anual_min" in bundle, js or "sem bundle")
+
 r = s.get(f"{BASE}/api/oportunidades", timeout=120); checa("oportunidades", r.status_code == 200, str(r.status_code))
 r = s.get(f"{BASE}/api/tiles/lotes/15/13211/17034.pbf", timeout=90); checa("tile", r.status_code in (200, 204), str(r.status_code))
 

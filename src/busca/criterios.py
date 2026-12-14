@@ -18,6 +18,10 @@ _AREA_MAX_M2 = 5_000_000.0
 _DIST_ORLA_MAX_M = 20_000.0
 _DINHEIRO_MAX = 100_000_000_000.0
 _PAVIMENTOS_MAX = 60
+# Indicator filters (manual only; the LLM prompt does not produce them, so its cached prefix is
+# unchanged). Ratios are fractions: 0.18 = 18%.
+_RAZAO_MAX = 100.0       # ROI / IRR beyond 10,000% is noise
+_PAYBACK_MAX_MESES = 240
 
 
 class Pesos(BaseModel):
@@ -64,6 +68,14 @@ class Criterios(BaseModel):
     vgv_max: float | None = None
     orcamento_terreno: float | None = None
     so_direto: bool = False
+    # Development indicators at the default premises (same numbers as the lot sheet).
+    custo_obra_max: float | None = None       # total construction cost, R$
+    custo_vgv_max: float | None = None        # construction cost ÷ VGV, fraction
+    terreno_pct_vgv_max: float | None = None  # max to pay for the land ÷ VGV, fraction
+    roi_min: float | None = None              # profit ÷ peak exposure, fraction
+    tir_anual_min: float | None = None        # IRR per year, fraction
+    vpl_min: float | None = None              # NPV at the hurdle rate, R$ (0 = only positive)
+    payback_max_meses: int | None = None
     pesos: Pesos = Field(default_factory=Pesos)
     entendi: str = ""
 
@@ -86,6 +98,9 @@ class Criterios(BaseModel):
             vgv_min, vgv_max = vgv_max, vgv_min
         pav = self.pavimentos_min
         pav = None if pav is None or pav <= 0 else min(pav, _PAVIMENTOS_MAX)
+        payback = self.payback_max_meses
+        payback = None if payback is None or payback <= 0 else min(payback, _PAYBACK_MAX_MESES)
+        vpl_min = None if self.vpl_min is None else max(0.0, min(float(self.vpl_min), _DINHEIRO_MAX))
 
         return Criterios(
             bairros=bairros,
@@ -97,6 +112,13 @@ class Criterios(BaseModel):
             vgv_max=vgv_max,
             orcamento_terreno=_positivo(self.orcamento_terreno, _DINHEIRO_MAX),
             so_direto=self.so_direto,
+            custo_obra_max=_positivo(self.custo_obra_max, _DINHEIRO_MAX),
+            custo_vgv_max=_positivo(self.custo_vgv_max, _RAZAO_MAX),
+            terreno_pct_vgv_max=_positivo(self.terreno_pct_vgv_max, _RAZAO_MAX),
+            roi_min=_positivo(self.roi_min, _RAZAO_MAX),
+            tir_anual_min=_positivo(self.tir_anual_min, _RAZAO_MAX),
+            vpl_min=vpl_min,
+            payback_max_meses=payback,
             pesos=Pesos() if self.pesos.vazios() else self.pesos,
             entendi=" ".join(self.entendi.split())[:ENTENDI_MAX],
         )
@@ -113,9 +135,27 @@ class CriteriosManuais(BaseModel):
     perto_da_praia: bool | None = None
     orcamento_terreno: float | None = Field(None, ge=0)
     so_direto: bool | None = None
+    pavimentos_min: int | None = Field(None, ge=1, le=_PAVIMENTOS_MAX)
+    vgv_min: float | None = Field(None, ge=0, le=_DINHEIRO_MAX)
+    vgv_max: float | None = Field(None, ge=0, le=_DINHEIRO_MAX)
+    custo_obra_max: float | None = Field(None, gt=0, le=_DINHEIRO_MAX)
+    custo_vgv_max: float | None = Field(None, gt=0, le=_RAZAO_MAX)
+    terreno_pct_vgv_max: float | None = Field(None, gt=0, le=_RAZAO_MAX)
+    roi_min: float | None = Field(None, gt=0, le=_RAZAO_MAX)
+    tir_anual_min: float | None = Field(None, gt=0, le=_RAZAO_MAX)
+    vpl_min: float | None = Field(None, ge=0, le=_DINHEIRO_MAX)
+    payback_max_meses: int | None = Field(None, ge=1, le=_PAYBACK_MAX_MESES)
 
     def vazio(self) -> bool:
-        return all(v in (None, [], False) for v in self.model_dump().values())
+        # Identity checks: a 0 limit (vpl_min=0, "only positive NPV") is a filter, and 0 == False.
+        return all(v is None or v is False or v == [] for v in self.model_dump().values())
+
+
+_CAMPOS_MANUAIS_NUMERICOS = (
+    "area_min", "area_max", "orcamento_terreno", "pavimentos_min", "vgv_min", "vgv_max",
+    "custo_obra_max", "custo_vgv_max", "terreno_pct_vgv_max", "roi_min", "tir_anual_min",
+    "vpl_min", "payback_max_meses",
+)
 
 
 def mesclar(base: Criterios, manual: CriteriosManuais | None) -> Criterios:
@@ -125,7 +165,7 @@ def mesclar(base: Criterios, manual: CriteriosManuais | None) -> Criterios:
     dados = base.model_dump()
     if manual.bairros:
         dados["bairros"] = manual.bairros
-    for campo in ("area_min", "area_max", "orcamento_terreno"):
+    for campo in _CAMPOS_MANUAIS_NUMERICOS:
         valor = getattr(manual, campo)
         if valor is not None:
             dados[campo] = valor
@@ -161,4 +201,34 @@ def resumo(c: Criterios) -> str:
         partes.append(f"pelo menos {c.pavimentos_min} pavimentos")
     if c.so_direto:
         partes.append("só proprietário direto")
+    partes.extend(_resumo_indicadores(c))
     return "Terrenos vagos em " + "; ".join(partes) + "."
+
+
+def _pct(v: float) -> str:
+    return f"{v * 100:.0f}%".replace(".", ",")
+
+
+def _resumo_indicadores(c: Criterios) -> list[str]:
+    partes: list[str] = []
+    if c.vgv_min is not None and c.vgv_max is not None:
+        partes.append(f"VGV de {reais(c.vgv_min)} a {reais(c.vgv_max)}")
+    elif c.vgv_min is not None:
+        partes.append(f"VGV a partir de {reais(c.vgv_min)}")
+    elif c.vgv_max is not None:
+        partes.append(f"VGV até {reais(c.vgv_max)}")
+    if c.custo_obra_max is not None:
+        partes.append(f"custo de obra até {reais(c.custo_obra_max)}")
+    if c.custo_vgv_max is not None:
+        partes.append(f"custo/VGV até {_pct(c.custo_vgv_max)}")
+    if c.terreno_pct_vgv_max is not None:
+        partes.append(f"terreno até {_pct(c.terreno_pct_vgv_max)} do VGV")
+    if c.roi_min is not None:
+        partes.append(f"ROI de pelo menos {_pct(c.roi_min)}")
+    if c.tir_anual_min is not None:
+        partes.append(f"TIR de pelo menos {_pct(c.tir_anual_min)} ao ano")
+    if c.vpl_min is not None:
+        partes.append("VPL positivo" if c.vpl_min == 0 else f"VPL de pelo menos {reais(c.vpl_min)}")
+    if c.payback_max_meses is not None:
+        partes.append(f"payback em até {c.payback_max_meses} meses")
+    return partes

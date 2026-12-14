@@ -8,6 +8,7 @@ import { OportunidadesView } from './components/OportunidadesView'
 import { BuscaView } from './components/BuscaView'
 import { FeedbackView } from './components/FeedbackView'
 import { SobreView } from './components/SobreView'
+import { GlossarioView } from './components/GlossarioView'
 import { TopBar, type View } from './components/TopBar'
 import { useAsync } from './hooks/useApi'
 import {
@@ -97,6 +98,11 @@ export default function App({ conta }: { conta: Conta }) {
           <main className="main" id="conteudo">
             <LandbankBoard onOpenLot={setGavetaId} />
           </main>
+        </div>
+      )}
+      {view === 'glossario' && (
+        <div className="app-corpo">
+          <GlossarioView />
         </div>
       )}
       {view === 'feedback' && (

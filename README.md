@@ -44,10 +44,14 @@ reason in `DECISOES.md`.
   login and sign-up. Sign-up asks who the person is: incorporadora (starts *pendente* until the
   CNPJ is checked) or landowner (active at once, reaches only the owner panel).
 - **Buscar** (home, `BuscaView.tsx`): one prompt in the middle of the screen plus optional filters
-  (bairros, area, land budget, near the beach, verified direct owner). The answer is a deck of up to
+  (bairros, area, land budget, near the beach, verified direct owner) and development indicators at
+  the default premises (VGV range, construction cost, cost ÷ VGV, land ÷ VGV, minimum ROI and IRR,
+  maximum payback, minimum floors, only positive NPV; DECISOES 36). The answer is a deck of up to
   10 lots, one at a time (`ResultadoDeck.tsx`): satellite view of the lot, rank, score, "Quanto
-  pagar" (residual land value), VGV, land / VGV, ground-floor footprint, why it ranked and what
-  needs attention; ← → move through the ten; "Ver em lista" shows them all.
+  pagar" (residual land value), VGV, land / VGV, ground-floor footprint, IRR, ROI, NPV and payback,
+  why it ranked and what needs attention; ← → move through the ten; "Ver em lista" shows them all.
+- **Glossário** (`GlossarioView.tsx`, terms in `glossario.ts`): the development terms used in the
+  app, most important first, with what each means in IncorpoData and a search box.
 - **Explorar**: map of the vacant lots (MapLibre, vector tiles) with filters; "Ocultar lotes com
   alerta" and "Só proprietário direto" start unchecked.
 - **Oportunidades**: top of a bairro by residual land value.

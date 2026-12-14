@@ -52,6 +52,8 @@ _COLUNAS = (
     "vgv_total", "residual_total", "residual_por_pavimento", "terreno_pct_vgv", "preco_m2_ref",
     "fonte_preco", "n_comps", "score_total", "rentabilidade", "aproveitamento", "localizacao",
     "confianca", "dist_orla_m", "pavimentos_max", "em_centro_historico", "em_barreira", "lng", "lat",
+    "custo_obra_total", "custo_obra_pct_vgv", "fonte_terreno", "lucro", "roi_exposicao", "tir_anual",
+    "vpl", "payback_mes", "exposicao_maxima",
 )
 _INSERT = text(
     f"INSERT INTO geo.lote_score ({', '.join(_COLUNAS)}) "
@@ -90,6 +92,23 @@ def linha_score(ficha: LotFicha, dist_mar_m: float | None) -> dict | None:
         "em_barreira": ficha.restricao.em_barreira,
         "lng": lng,
         "lat": lat,
+        "custo_obra_total": ficha.residual.custo_obra_total,
+        "custo_obra_pct_vgv": ficha.residual.custo_obra_pct_vgv,
+        **_indicadores_fluxo(ficha),
+    }
+
+
+def _indicadores_fluxo(ficha: LotFicha) -> dict:
+    """Cash-flow indicators of the ficha (all None when the lot does not close a flow)."""
+    fx = ficha.fluxo
+    return {
+        "fonte_terreno": fx.fonte_terreno if fx else None,
+        "lucro": fx.lucro if fx else None,
+        "roi_exposicao": fx.roi_exposicao if fx else None,
+        "tir_anual": fx.tir_anual if fx else None,
+        "vpl": fx.vpl if fx else None,
+        "payback_mes": fx.payback_mes if fx else None,
+        "exposicao_maxima": fx.exposicao_maxima if fx else None,
     }
 
 
