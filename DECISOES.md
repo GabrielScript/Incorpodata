@@ -599,5 +599,13 @@ can be cited ("DECISOES 3").
       importance for a land decision (VGV, residual, margin, construction cost, IRR, NPV, TMA, ROI,
       exposure, payback, VSO, cash flow, then ratios, zoning, costs, sales and legal terms), with
       "No IncorpoData" notes that quote the backend defaults, and accent-insensitive search.
-    - Deploy order: migration on Neon → rebuild `geo.lote_score` (local copy + `--destino-prod`)
-      → deploy. Not deployed yet (waits for Gabriel's go).
+    - Deployed 2026-12-13 (Gabriel: "pode fazer o commit e o deploy"), in this order: migration
+      on Neon (additive; run through the raw driver cursor, because the `%` in its comments breaks
+      SQLAlchemy's `exec_driver_sql`); the 19,539 rows rebuilt on the local copy written to Neon
+      in one transaction (same lot set as before; 8,694 with a flow, 4,440 NPV ≥ 0); clean copy
+      of `527aca1` (`git archive`) deployed `--no-traffic --tag candidato` as rev
+      `incorpodata-00091-kis`; `deploy/smoke_contas.py` 21/21 on the candidate (now also checks
+      the IRR/NPV filters, the NPV-only filter, a 422 on a negative ROI and the bundle copy);
+      traffic to latest, tag removed, 21/21 on the public URL. Env unchanged (7 vars).
+      Rollback: `update-traffic --to-revisions incorpodata-00088-sow=100` (the old code reads the
+      table with `s.*` and ignores the new columns); then the `.down.sql` if wanted.
